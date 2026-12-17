@@ -1,0 +1,35 @@
+// One AudioContext for the app. Its clock is the song clock, so the metronome and the highway can't drift apart.
+
+let ctx: AudioContext | undefined
+
+export function audio() {
+  ctx ??= new AudioContext({ latencyHint: 'interactive' })
+  return ctx
+}
+
+/** iOS only starts audio inside a user gesture: call this from a tap handler. */
+export function unlockAudio() {
+  return audio().resume()
+}
+
+/** AudioContext time (s) of what is audible at `perf` (a performance.now() / event.timeStamp value). */
+export function audibleTimeAt(perf: number) {
+  const a = audio()
+  const ts = a.getOutputTimestamp?.()
+  if (ts?.performanceTime && ts.contextTime !== undefined) return ts.contextTime + (perf - ts.performanceTime) / 1000
+  return a.currentTime
+}
+
+/** A short metronome click at context time `when` (s). */
+export function click(when: number, accent: boolean) {
+  const a = audio()
+  const osc = a.createOscillator()
+  const gain = a.createGain()
+  osc.frequency.value = accent ? 1500 : 1000
+  gain.gain.setValueAtTime(0.0001, when)
+  gain.gain.exponentialRampToValueAtTime(accent ? 0.6 : 0.35, when + 0.002)
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.04)
+  osc.connect(gain).connect(a.destination)
+  osc.start(when)
+  osc.stop(when + 0.05)
+}
