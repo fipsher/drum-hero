@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/mac/">
+    <Project Path="mac/DrumHero.AppHost/DrumHero.AppHost.csproj" />
+    <Project Path="mac/DrumHero.Mac/DrumHero.Mac.csproj" />
+    <Project Path="mac/DrumHero.Server/DrumHero.Server.csproj" />
+    <Project Path="mac/DrumHero.ServiceDefaults/DrumHero.ServiceDefaults.csproj" />
+    <Project Path="mac/DrumHero.Tests/DrumHero.Tests.csproj" />
+  </Folder>
+</Solution>
