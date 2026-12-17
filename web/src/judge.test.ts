@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEMO_SONGS, type Note } from './chart'
+import { DEMO_SONGS, GROOVES, type Note } from './chart'
 import { Judge } from './judge'
 
 const notes: Note[] = [
@@ -73,10 +73,15 @@ describe('Judge', () => {
 
 describe('demo songs', () => {
   it('are sorted, start after the lead-in and use known pads', () => {
-    for (const s of DEMO_SONGS) {
-      expect(s.notes.length).toBeGreaterThan(50)
+    for (const s of [...DEMO_SONGS, ...GROOVES]) {
+      expect(s.notes.length).toBeGreaterThan(GROOVES.includes(s) ? 10 : 50)
       expect(s.notes[0].time).toBeGreaterThanOrEqual(60000 / s.bpm * 4 - 1)
       s.notes.forEach((n, i) => i && expect(n.time).toBeGreaterThanOrEqual(s.notes[i - 1].time))
     }
+  })
+
+  it('linear grooves never put two notes together', () => {
+    const times = GROOVES.find((g) => g.genre === 'Linear')!.notes.map((n) => n.time)
+    expect(new Set(times).size).toBe(times.length)
   })
 })

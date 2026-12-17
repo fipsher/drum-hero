@@ -4,6 +4,7 @@ import { unlockAudio } from '../audio'
 import { DEMO_SONGS, PAD_COLOR, PAD_NAME, chartLength, type Chart, type Pad } from '../chart'
 import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
+import { tabBar } from '../nav'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`
@@ -29,6 +30,7 @@ export function songsScreen(root: HTMLElement) {
       </label>
       <div class="genres" role="group" aria-label="Genre"></div>
       <ul class="song-list"></ul>
+      ${tabBar('songs')}
     </div>`
 
   const kit = root.querySelector<HTMLElement>('#kit')!
@@ -87,5 +89,5 @@ export function songsScreen(root: HTMLElement) {
   showKit(isKitConnected())
   const off = onKitStatus(showKit)
   render()
-  return () => off()
+  return () => void off()
 }

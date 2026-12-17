@@ -1,11 +1,13 @@
 // Practice: loop a few bars of a song, slower, with wait mode and auto speed-up.
 
 import { unlockAudio } from '../audio'
-import { barMsOf, barStart, totalBars, type Chart, type Pad } from '../chart'
-import { SongClock, stepTempo } from '../clock'
+import { barMsOf, barStart, isGroove, totalBars, type Chart, type Pad } from '../chart'
+import { SongClock, TEMPO_STEPS, stepTempo } from '../clock'
 import { padIcon } from '../icons'
 import { GOOD_MS, Judge } from '../judge'
-import { Highway, bindPads, metronomeOn, offsetMs, showJudgment, stageHtml, toggleMetronome } from '../stage'
+import {
+  Highway, bestRate, bindPads, metronomeOn, offsetMs, setBestRate, setLastPractised, showJudgment, stageHtml, toggleMetronome, visualMs,
+} from '../stage'
 
 const LENGTHS = [2, 4, 8]
 const CLEAN = 0.9 // a loop this accurate counts toward auto speed-up
@@ -23,7 +25,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   root.innerHTML = `
     <div class="screen play practice">
       <header class="play-head">
-        <a class="icon-btn" href="#/play/${encodeURIComponent(chart.id)}" aria-label="Back to the song">
+        <a class="icon-btn" href="${isGroove(chart) ? '#/grooves' : `#/play/${encodeURIComponent(chart.id)}`}" aria-label="Back">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
         <div class="play-title"><b></b><span id="sub"></span></div>
         <button class="icon-btn" data-act="toggle" id="toggle"></button>
@@ -33,7 +35,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
           { length: bars },
           (_, i) => `<button data-bar="${i + 1}" aria-label="Loop from bar ${i + 1}"></button>`,
         ).join('')}</div>
-        <button class="len-btn" data-act="len" id="len"></button>
+        <button class="len-btn" data-act="len" id="len"${bars > 2 ? '' : ' hidden'}></button>
       </div>
       <div class="hud">
         <span id="history"></span>
@@ -61,7 +63,8 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   const highway = new Highway($<HTMLCanvasElement>('canvas'), chart.bpm)
   const badge = $('.badge')
   const clock = new SongClock(chart.bpm)
-  clock.rate = 0.8 // practice starts a bit slower
+  // Starts at the best clean tempo so far, else a bit slower than the song.
+  clock.rate = TEMPO_STEPS.includes(bestRate(chart.id)) ? bestRate(chart.id) : 0.8
   let judge = new Judge([], offsetMs())
   let loop = 0
   let paused = true
@@ -79,13 +82,16 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
     waitFor = []
     loop++
     paused = false
+    setLastPractised(chart.id)
     clock.startFrom(loopStart() - barMsOf(chart)) // one bar of count-in every loop
     show()
   }
 
   function endLoop() {
     if (judge.judged) history.push(judge.accuracy)
-    cleanStreak = judge.accuracy >= CLEAN && !aids.wait ? cleanStreak + 1 : 0
+    const clean = judge.accuracy >= CLEAN && !aids.wait
+    if (clean && clock.rate > bestRate(chart.id)) setBestRate(chart.id, clock.rate)
+    cleanStreak = clean ? cleanStreak + 1 : 0
     const faster = stepTempo(clock.rate, 1)
     if (aids.auto && cleanStreak >= CLEAN_LOOPS && faster !== undefined && clock.rate < 1) {
       clock.rate = faster
@@ -168,7 +174,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
       if (t > loopEnd() + GOOD_MS * clock.rate) endLoop()
     }
     if (performance.now() > judgmentUntil) $('#judgment').textContent = ''
-    highway.draw(t, judge.notes, judge.results, loopEnd())
+    highway.draw(t + visualMs() * clock.rate, judge.notes, judge.results, loopEnd())
   }
 
   const unbind = bindPads(screen, {

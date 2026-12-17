@@ -13,6 +13,14 @@ const JUDGE_COLOR = { perfect: '#7BE0A4', good: '#8FB8FF', miss: '#FF8A8A' }
 // shortcut: offset and metronome per device in localStorage; move to backend storage with the Calibration/Setup screens.
 export const offsetMs = () => Number(localStorage.getItem('dh.offsetMs')) || 0
 export const setOffsetMs = (ms: number) => localStorage.setItem('dh.offsetMs', String(ms))
+/** Screen delay (ms): notes are drawn this much ahead so they reach the line when they sound. Set by Calibration. */
+export const visualMs = () => Number(localStorage.getItem('dh.visualMs')) || 0
+export const setVisualMs = (ms: number) => localStorage.setItem('dh.visualMs', String(ms))
+// shortcut: best clean practice tempo per chart in localStorage; move to backend storage with the rest.
+export const bestRate = (id: string) => Number(localStorage.getItem(`dh.best.${id}`)) || 0
+export const setBestRate = (id: string, rate: number) => localStorage.setItem(`dh.best.${id}`, String(rate))
+export const lastPractised = () => localStorage.getItem('dh.lastPractice') ?? undefined
+export const setLastPractised = (id: string) => localStorage.setItem('dh.lastPractice', id)
 export const metronomeOn = () => localStorage.getItem('dh.metronome') !== 'off'
 export const toggleMetronome = () => localStorage.setItem('dh.metronome', metronomeOn() ? 'off' : 'on')
 

@@ -7,7 +7,7 @@ import { Judge } from '../judge'
 import { setLastRun } from '../run'
 import { SECTION_BARS } from '../summary'
 import {
-  Highway, bindPads, metronomeOn, offsetMs, pct, setOffsetMs, showJudgment, signed, stageHtml, toggleMetronome,
+  Highway, bindPads, metronomeOn, visualMs, offsetMs, pct, setOffsetMs, showJudgment, signed, stageHtml, toggleMetronome,
 } from '../stage'
 
 export function playScreen(root: HTMLElement, chart: Chart) {
@@ -170,7 +170,7 @@ export function playScreen(root: HTMLElement, chart: Chart) {
       showBar(t)
     }
     if (performance.now() > judgmentUntil) $('#judgment').textContent = ''
-    highway.draw(t, judge.notes, judge.results)
+    highway.draw(t + visualMs() * clock.rate, judge.notes, judge.results)
   }
 
   const unbind = bindPads(screen, {

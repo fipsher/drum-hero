@@ -79,6 +79,50 @@ export const DEMO_SONGS: Chart[] = [
   build('shuffle-street', 'Shuffle Street', 'Blues', 104, [withCrash(shuffle), ...times(15, shuffle), withCrash(shuffle)]),
 ]
 
+/** One bar of a linear pattern: one limb per step, k = kick, h = hi-hat, s = snare, . = rest. */
+const linear = (seq: string): Bar => ({
+  kick: seq.replace(/[^k]/g, '.').replace(/k/g, 'x'),
+  hh: seq.replace(/[^h]/g, '.').replace(/h/g, 'x'),
+  snare: seq.replace(/[^s]/g, '.').replace(/s/g, 'x'),
+})
+
+const hh8 = 'x.x.x.x.x.x.x.x.'
+const back = '....x.......x...'
+
+/** Short loops to drill. `genre` is the kind of exercise; `bpm` is the goal tempo. All 4/4. */
+export const GROOVES: Chart[] = [
+  build('sixteenth-hats', 'Sixteenth hat groove', 'Beats', 100, [
+    { hh: 'xxxxxxxxxxxxxxxx', snare: back, kick: 'x......x.x......' },
+    { hh: 'xxxxxxxxxxxxxxxx', snare: back, kick: 'x.....x...x.....' },
+  ]),
+  build('half-time', 'Half-time groove', 'Beats', 85, [
+    { hh: hh8, snare: '........x.......', kick: 'x.....x...x.....' },
+    { hh: hh8, snare: '........x.......', kick: 'x.....x.......x.' },
+  ]),
+  build('ghost-backbeat', 'Ghost note backbeat', 'Ghost notes', 95, [
+    { hh: hh8, snare: '...xx..x.x.xx..x', kick: 'x.....x...x.....' },
+    { hh: hh8, snare: '.x..x..x.x..x.x.', kick: 'x.x.......x.....' },
+  ]),
+  build('tom-triplets', 'Tom triplet fill', 'Fills', 90, [
+    rock,
+    { snare: 'xxx.........', t1: '...xxx......', t2: '......xxx...', t3: '.........xxx', kick: 'x.....x.....' },
+  ]),
+  build('round-the-toms', 'Sixteenths round the toms', 'Fills', 100, [
+    rock,
+    { snare: 'xxxx............', t1: '....xxxx........', t2: '........xxxx....', t3: '............xxxx', kick: 'x...x...x...x...' },
+  ]),
+  build('linear-16ths', 'Linear 16ths', 'Linear', 100, [linear('khshkhhskhshkshh'), linear('khskhhskkhshkhss')]),
+  build('kick-under-ride', 'Kick under the ride', 'Independence', 90, [
+    { ride: hh8, snare: back, kick: 'x.......x.......' },
+    { ride: hh8, snare: back, kick: 'x.....x.x.......' },
+    { ride: hh8, snare: back, kick: 'x.......x.x.....' },
+    { ride: hh8, snare: back, kick: 'x..x..x...x.....' },
+  ]),
+]
+
+export const findChart = (id: string) => [...DEMO_SONGS, ...GROOVES].find((c) => c.id === id)
+export const isGroove = (c: Chart) => GROOVES.includes(c)
+
 export const barMsOf = (c: Chart) => beatMs(c.bpm) * 4
 
 /** Bar number (1-based, lead-in excluded) at chart time `ms`. +1 ms: note times are rounded, so a downbeat can sit just before its bar. */
