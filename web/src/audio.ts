@@ -16,7 +16,10 @@ export function unlockAudio() {
 export function audibleTimeAt(perf: number) {
   const a = audio()
   const ts = a.getOutputTimestamp?.()
-  if (ts?.performanceTime && ts.contextTime !== undefined) return ts.contextTime + (perf - ts.performanceTime) / 1000
+  // Nothing is audible before it is rendered, so cap at currentTime: right after a resume the
+  // timestamp is still from before the pause and would jump the song ahead by the pause length.
+  if (ts?.performanceTime && ts.contextTime !== undefined)
+    return Math.min(ts.contextTime + (perf - ts.performanceTime) / 1000, a.currentTime)
   return a.currentTime
 }
 

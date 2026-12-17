@@ -1,0 +1,161 @@
+// The playing surface shared by Play and Practice: canvas highway, pad tiles, input, and device settings.
+
+import { LANES, PAD_COLOR, PAD_NAME, beatMs, type Note, type Pad } from './chart'
+import { padIcon } from './icons'
+import type { Judgment } from './judge'
+import { isKitConnected, onKitHit, onKitStatus } from './kit'
+
+const LOOKAHEAD_MS = 1800 // chart ms a note takes to fall from the top to the hit line
+const KEYS: Record<string, Pad> = { a: 'hh', s: 'crash', d: 'snare', f: 't1', j: 't2', k: 't3', l: 'ride', ' ': 'kick' }
+const KEY_OF = Object.fromEntries(Object.entries(KEYS).map(([k, p]) => [p, k === ' ' ? 'Space' : k.toUpperCase()]))
+const JUDGE_COLOR = { perfect: '#7BE0A4', good: '#8FB8FF', miss: '#FF8A8A' }
+
+// shortcut: offset and metronome per device in localStorage; move to backend storage with the Calibration/Setup screens.
+export const offsetMs = () => Number(localStorage.getItem('dh.offsetMs')) || 0
+export const setOffsetMs = (ms: number) => localStorage.setItem('dh.offsetMs', String(ms))
+export const metronomeOn = () => localStorage.getItem('dh.metronome') !== 'off'
+export const toggleMetronome = () => localStorage.setItem('dh.metronome', metronomeOn() ? 'off' : 'on')
+
+export const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`
+export const pct = (x: number) => `${(x * 100).toFixed(1)}%`
+
+/** Highway (canvas + badge), pad tiles and kick strip. */
+export const stageHtml = () => `
+  <div class="highway"><canvas></canvas><div class="badge" hidden></div></div>
+  <div class="tiles">${LANES.map(
+    (p) => `<button class="tile" data-pad="${p}" style="color:${PAD_COLOR[p]}" aria-label="${PAD_NAME[p]}">${padIcon(p, 22)}<kbd>${KEY_OF[p]}</kbd></button>`,
+  ).join('')}</div>
+  <button class="kick-strip" data-pad="kick" aria-label="Kick">${padIcon('kick', 16)}Kick<kbd>Space</kbd></button>`
+
+/** Text and color for a judgment. */
+export function showJudgment(el: HTMLElement, j: Judgment) {
+  const ms = j.kind === 'miss' ? '' : ` <small>${signed(j.offset)} ms</small>`
+  el.innerHTML = `${j.kind[0].toUpperCase()}${j.kind.slice(1)}${ms}`
+  el.style.color = JUDGE_COLOR[j.kind]
+}
+
+export class Highway {
+  private readonly canvas: HTMLCanvasElement
+  private readonly g: CanvasRenderingContext2D
+  private readonly beat: number
+  private readonly flashUntil: Partial<Record<Pad, number>> = {}
+
+  constructor(canvas: HTMLCanvasElement, bpm: number) {
+    this.canvas = canvas
+    this.g = canvas.getContext('2d')!
+    this.beat = beatMs(bpm)
+  }
+
+  flash(pad: Pad) {
+    this.flashUntil[pad] = performance.now() + 110
+  }
+
+  /** Draws song time `t`. Hit notes disappear, missed ones fade. `endMs` draws a loop-end line. */
+  draw(t: number, notes: Note[], results: readonly (Judgment | undefined)[], endMs?: number) {
+    const { canvas, g } = this
+    const now = performance.now()
+    const dpr = devicePixelRatio
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr)
+      canvas.height = Math.round(h * dpr)
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const laneW = w / LANES.length
+    const hitY = h - 24
+    const yOf = (ms: number) => hitY - ((ms - t) / LOOKAHEAD_MS) * hitY
+
+    LANES.forEach((_, i) => {
+      g.fillStyle = i % 2 ? '#14161C' : '#121419'
+      g.fillRect(i * laneW, 0, laneW, h)
+    })
+    for (let k = Math.max(0, Math.floor(t / this.beat)); k * this.beat < t + LOOKAHEAD_MS; k++) {
+      g.fillStyle = k % 4 === 0 ? '#2E323C' : '#1F222A'
+      g.fillRect(0, Math.round(yOf(k * this.beat)), w, 1)
+    }
+    if (endMs !== undefined && endMs < t + LOOKAHEAD_MS) {
+      g.fillStyle = '#4F8BF5'
+      g.fillRect(0, Math.round(yOf(endMs)) - 1, w, 2)
+    }
+
+    const visible: { n: Note; faded: boolean }[] = []
+    notes.forEach((n, i) => {
+      const r = results[i]
+      if (n.time > t - 300 && n.time < t + LOOKAHEAD_MS && (!r || r.kind === 'miss')) visible.push({ n, faded: !!r })
+    })
+    for (const { n, faded } of visible) {
+      if (n.pad !== 'kick') continue // kicks first: full-width bars behind the other notes
+      g.globalAlpha = faded ? 0.3 : 0.9
+      g.fillStyle = PAD_COLOR.kick
+      g.beginPath()
+      g.roundRect(4, yOf(n.time) - 5, w - 8, 10, 5)
+      g.fill()
+    }
+    const pillW = Math.min(laneW - 10, 56)
+    for (const { n, faded } of visible) {
+      const lane = LANES.indexOf(n.pad)
+      if (lane < 0) continue
+      g.globalAlpha = faded ? 0.3 : 1
+      g.fillStyle = PAD_COLOR[n.pad]
+      g.beginPath()
+      g.roundRect(lane * laneW + (laneW - pillW) / 2, yOf(n.time) - 7, pillW, 14, 7)
+      g.fill()
+    }
+    g.globalAlpha = 1
+
+    const kickFlash = (this.flashUntil.kick ?? 0) > now
+    g.fillStyle = kickFlash ? PAD_COLOR.kick : 'rgba(236,237,239,0.7)'
+    g.fillRect(0, hitY - (kickFlash ? 2 : 1), w, kickFlash ? 4 : 2)
+    LANES.forEach((p, i) => {
+      g.beginPath()
+      g.roundRect(i * laneW + (laneW - pillW) / 2, hitY - 5, pillW, 10, 5)
+      if ((this.flashUntil[p] ?? 0) > now) {
+        g.fillStyle = PAD_COLOR[p]
+        g.fill()
+      }
+      g.strokeStyle = PAD_COLOR[p]
+      g.lineWidth = 2
+      g.stroke()
+    })
+  }
+}
+
+type PadInput = {
+  /** A pad was hit at performance time `perf`. */
+  onHit: (pad: Pad, perf: number) => void
+  /** Pad keys only count while this is true; otherwise keys work normally (menus). */
+  active: () => boolean
+  onEscape: () => void
+  onMac?: (connected: boolean) => void
+}
+
+/** Wires taps, keys and kit hits. Shows key hints while no Mac is connected. Returns the cleanup. */
+export function bindPads(screen: HTMLElement, input: PadInput) {
+  screen.addEventListener('pointerdown', (e) => {
+    const pad = (e.target as HTMLElement).closest<HTMLElement>('[data-pad]')?.dataset.pad as Pad | undefined
+    if (pad) e.preventDefault(), input.onHit(pad, e.timeStamp)
+  })
+  const onKey = (e: KeyboardEvent) => {
+    if (e.repeat || e.metaKey || e.ctrlKey) return
+    if (e.key === 'Escape') return input.onEscape()
+    const pad = KEYS[e.key.toLowerCase()]
+    if (!pad || !input.active()) return
+    e.preventDefault() // else Space would also press whichever button has focus
+    input.onHit(pad, e.timeStamp)
+  }
+  addEventListener('keydown', onKey)
+  // shortcut: hits are judged on the phone at WebSocket arrival time, which adds Wi-Fi jitter.
+  // Upgrade: judge on the Mac against its song clock (CLAUDE.md) once the Mac loads charts and syncs clocks.
+  const offHit = onKitHit((pad, arrivedAt) => input.onHit(pad, arrivedAt))
+  const showMac = (mac: boolean) => {
+    screen.classList.toggle('show-keys', !mac)
+    input.onMac?.(mac)
+  }
+  showMac(isKitConnected())
+  const offStatus = onKitStatus(showMac)
+  return () => {
+    removeEventListener('keydown', onKey)
+    offHit()
+    offStatus()
+  }
+}

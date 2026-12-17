@@ -78,3 +78,13 @@ export const DEMO_SONGS: Chart[] = [
   build('ghost-note-groove', 'Ghost Note Groove', 'Funk', 96, [withCrash(funk), ...times(14, funk), rockFill, withCrash(funk)]),
   build('shuffle-street', 'Shuffle Street', 'Blues', 104, [withCrash(shuffle), ...times(15, shuffle), withCrash(shuffle)]),
 ]
+
+export const barMsOf = (c: Chart) => beatMs(c.bpm) * 4
+
+/** Bar number (1-based, lead-in excluded) at chart time `ms`. +1 ms: note times are rounded, so a downbeat can sit just before its bar. */
+export const barAt = (c: Chart, ms: number) => Math.floor((ms + 1) / barMsOf(c)) - LEAD_IN_BARS + 1
+
+/** Chart time where bar `bar` (1-based) starts. */
+export const barStart = (c: Chart, bar: number) => (bar + LEAD_IN_BARS - 1) * barMsOf(c)
+
+export const totalBars = (c: Chart) => barAt(c, chartLength(c))
