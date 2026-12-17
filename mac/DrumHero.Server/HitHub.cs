@@ -1,10 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using System.Text.Json;
 using System.Threading.Channels;
 
 namespace DrumHero.Server;
 
-/// Relays messages from the Mac app to every connected UI. No game logic here.
+/// Relays messages from the Mac app to every connected UI, and answers pings for clock sync. No game logic here.
 public sealed class HitHub
 {
     readonly ConcurrentDictionary<Guid, ChannelWriter<ReadOnlyMemory<byte>>> _clients = new();
@@ -30,13 +31,15 @@ public sealed class HitHub
             var buffer = new byte[1024];
             while (socket.State == WebSocketState.Open)
             {
-                // UI → Mac messages are ignored for now; reading is how we notice the client left.
                 var result = await socket.ReceiveAsync(buffer, ct);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, ct);
                     break;
                 }
+                // Reading is also how we notice the client left. The only UI → Mac message so far is ping.
+                if (result.EndOfMessage && Pong(buffer.AsSpan(0, result.Count)) is { } pong)
+                    channel.Writer.TryWrite(pong);
             }
             channel.Writer.TryComplete();
             await sending;
@@ -49,6 +52,27 @@ public sealed class HitHub
         {
             _clients.TryRemove(id, out _);
             channel.Writer.TryComplete();
+        }
+    }
+
+    /// `{"type":"ping","id":n}` → `{"type":"pong","id":n,"t":<MacClock ms>}`; anything else → null.
+    public static byte[]? Pong(ReadOnlySpan<byte> utf8Json)
+    {
+        var t = MacClock.Now; // stamp first, like a hit
+        try
+        {
+            var reader = new Utf8JsonReader(utf8Json);
+            using var doc = JsonDocument.ParseValue(ref reader);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("type", out var type) || !type.ValueEquals("ping")
+                || !root.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number)
+                return null;
+            return JsonSerializer.SerializeToUtf8Bytes(new { type = "pong", id = id.GetDouble(), t });
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

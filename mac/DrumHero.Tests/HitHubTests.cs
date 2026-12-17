@@ -10,7 +10,7 @@ public class HitHubTests
     [Fact]
     public async Task Broadcast_reaches_a_connected_websocket_client()
     {
-        await using var app = ServerApp.Build(["--urls", "http://127.0.0.1:0"]);
+        await using var app = ServerApp.Build(["--urls", "http://127.0.0.1:0", "--DataDir", Directory.CreateTempSubdirectory().FullName]);
         await app.StartAsync();
         var hub = app.Services.GetRequiredService<HitHub>();
 

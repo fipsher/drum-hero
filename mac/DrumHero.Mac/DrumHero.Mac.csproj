@@ -5,8 +5,19 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="DrumHero.Tests" />
+  </ItemGroup>
+
+  <!-- The game itself, served by Kestrel. Build it first: cd web && npm run build. -->
+  <ItemGroup>
+    <Content Include="..\..\web\dist\**" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>
 
   <PropertyGroup>

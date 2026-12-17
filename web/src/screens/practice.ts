@@ -1,12 +1,12 @@
 // Practice: loop a few bars of a song, slower, with wait mode and auto speed-up.
 
-import { unlockAudio } from '../audio'
+import { loadTrack, unlockAudio } from '../audio'
 import { barMsOf, barStart, isGroove, totalBars, type Chart, type Pad } from '../chart'
 import { SongClock, TEMPO_STEPS, stepTempo } from '../clock'
 import { padIcon } from '../icons'
 import { GOOD_MS, Judge } from '../judge'
 import {
-  Highway, bestRate, bindPads, metronomeOn, offsetMs, setBestRate, setLastPractised, showJudgment, stageHtml, toggleMetronome, visualMs,
+  Highway, bestRate, bindPads, lateGraceMs, metronomeOn, musicStartMs, offsetMs, setBestRate, setLastPractised, showJudgment, stageHtml, toggleMetronome, visualMs,
 } from '../stage'
 
 const LENGTHS = [2, 4, 8]
@@ -72,6 +72,10 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   let cleanStreak = 0
   const history: number[] = []
   let judgmentUntil = 0
+  let gone = false
+  // The song's audio is fetched and decoded before the first loop. unlockAudio() first: it must run inside the tap.
+  const loaded = (chart.audio ? loadTrack(chart.audio) : Promise.resolve(undefined)).then((b) => clock.setTrack(b, musicStartMs(chart)))
+  const ready = () => Promise.all([unlockAudio(), loaded])
 
   const loopStart = () => barStart(chart, from)
   const loopEnd = () => barStart(chart, from + len)
@@ -102,7 +106,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   }
 
   function setPaused(p: boolean) {
-    if (loop === 0) return void unlockAudio().then(startLoop) // first ▶: needs the tap to start audio on iOS
+    if (loop === 0) return void ready().then(() => !gone && loop === 0 && startLoop()) // first ▶: needs the tap to start audio on iOS
     paused = p
     if (p) clock.pause()
     else if (!waitFor.length) clock.resume()
@@ -168,10 +172,10 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
           show()
         }
       } else {
-        const missed = judge.expire(t)
+        const missed = judge.expire(t - lateGraceMs() * clock.rate)
         if (missed.length) showJudgment($('#judgment'), missed.at(-1)!), (judgmentUntil = performance.now() + 600)
       }
-      if (t > loopEnd() + GOOD_MS * clock.rate) endLoop()
+      if (t > loopEnd() + (GOOD_MS + lateGraceMs()) * clock.rate) endLoop() // the last hit may still be on its way
     }
     if (performance.now() > judgmentUntil) $('#judgment').textContent = ''
     highway.draw(t + visualMs() * clock.rate, judge.notes, judge.results, loopEnd())
@@ -220,9 +224,12 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
 
   let raf = requestAnimationFrame(frame)
   show()
-  void unlockAudio().then(() => loop === 0 && startLoop()) // runs at once when the tap that got here unlocked audio
+  if (chart.audio) toast('Loading the music…')
+  void ready().then(() => !gone && loop === 0 && startLoop()) // runs at once when the tap that got here unlocked audio
 
   return () => {
+    gone = true
+    clock.stopTrack()
     cancelAnimationFrame(raf)
     unbind()
     document.removeEventListener('visibilitychange', onHide)

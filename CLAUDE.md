@@ -54,6 +54,7 @@ Roland TD-1KPX --USB MIDI--> Mac app --localhost--> backend --WebSocket (LAN)-->
 - Storage is off the hot path: load the song/chart before play starts; never touch disk while forwarding a hit.
 - Mac app → backend hop is in-process (see Tech stack): a hit goes from the MIDI callback straight to the WebSocket broadcast, no IPC.
 - Phone on the same Wi-Fi as the Mac (5 GHz, ideally near the router); measure round-trip in the UI and show it.
+- Network latency is measured and removed automatically (ping/pong clock sync, hits judged at their Mac timestamp); the user never tunes it. Plan and phases: `docs/latency.md`.
 
 ## Tech stack
 
@@ -61,7 +62,7 @@ Roland TD-1KPX --USB MIDI--> Mac app --localhost--> backend --WebSocket (LAN)-->
 - MIDI: `Melanchall.DryWetMidi` (wraps CoreMIDI on macOS). Stamp each event with a monotonic clock (`Stopwatch.GetTimestamp()`) in the MIDI callback.
 - Backend: ASP.NET Core (Kestrel) — WebSocket endpoint, static files for the web build, small REST API for storage. Storage = JSON/audio files in a data folder.
 - The Mac app and the backend are **separate projects but run in one process**: the Mac app hosts the backend. Logic stays out of the backend project so it could be split into its own process later if ever needed.
-- Mac app UI: **Avalonia, menu-bar (tray) icon only** to start: status (kit connected, phone connected, URL to open on the phone) and Quit. Add a window only when there is something to show.
+- Mac app UI: **Avalonia, a normal Dock app with one small status window** (no menu-bar icon: it gets lost among the others): kit and phone status, the phone URL with a QR code, Copy address, Open in browser, Quit. Closing the window quits.
 - Tests: xUnit.
 
 **Web UI: TypeScript + Vite + Canvas, no framework.**
@@ -82,11 +83,12 @@ Roland TD-1KPX --USB MIDI--> Mac app --localhost--> backend --WebSocket (LAN)-->
 DrumHero.slnx
 mac/DrumHero.AppHost/    # Aspire AppHost: dev orchestration only
 mac/DrumHero.ServiceDefaults/  # Aspire shared defaults
-mac/DrumHero.Mac/        # entry point: MIDI input, hit judging, scoring, song clock; menu-bar icon; hosts the backend
+mac/DrumHero.Mac/        # entry point: MIDI input, hit judging, scoring, song clock; status window; hosts the backend
 mac/DrumHero.Server/     # ASP.NET Core: WebSocket relay, static files, storage API (no game logic)
 mac/DrumHero.Tests/      # xUnit
 web/                     # Vite + TS app
-data/                    # dev storage + sample songs (installed app uses ~/Library/Application Support/DrumHero/) — not created yet
+data/                    # dev storage, git-ignored (installed app uses ~/Library/Application Support/DrumHero/); format in protocol.md
+docs/                    # plans (latency.md)
 ```
 
 ### Commands
@@ -95,7 +97,7 @@ data/                    # dev storage + sample songs (installed app uses ~/Libr
 cd mac/DrumHero.AppHost && dotnet run --launch-profile http   # everything: Mac app + Vite + Aspire dashboard
 dotnet test DrumHero.slnx                                      # .NET tests
 cd web && npm run dev                                          # web only (expects the Mac app on :5180)
-cd web && npm run build                                        # static build → web/dist
+cd web && npm run build                                        # static build → web/dist (the Mac app build copies it into wwwroot)
 ```
 
 - Dev URLs: phone opens `http://<mac>.local:5173` (Vite, proxies `/ws` and `/api` to the Mac app). Without Aspire the Mac app listens on `http://0.0.0.0:5180`.
@@ -107,17 +109,19 @@ cd web && npm run build                                        # static build �
 Goal: one Mac app. Starting it starts the backend; quitting it stops the backend.
 
 - Because the backend runs **inside the Mac app's process**, this comes for free: Kestrel starts with the app and dies with it. No launchd agent, no separate service, nothing left running.
-- Quit = menu-bar Quit → stop MIDI, stop the ASP.NET Core host (graceful), exit. Also handle Cmd-Q / logout the same way.
+- Quit = the window's Quit button or closing the window → stop MIDI, stop the ASP.NET Core host (graceful), exit. Also handle Cmd-Q / logout the same way.
 - Package: `dotnet publish -r osx-arm64 --self-contained` wrapped in a `DrumHero.app` bundle (Info.plist + icon). The `web/` production build is copied into the bundle and served by Kestrel. Ad-hoc code signing is enough for personal use; no notarization.
-- `LSUIElement = true` in Info.plist (menu-bar app, no Dock icon) and `NSAppSleepDisabled = true` so App Nap never throttles MIDI handling.
+- `NSAppSleepDisabled = true` in Info.plist so App Nap never throttles MIDI handling. No `LSUIElement`: it is a Dock app.
 - Storage lives outside the bundle in `~/Library/Application Support/DrumHero/` so reinstalling the app never wipes songs or configs.
-- Kestrel listens on the LAN (e.g. `http://0.0.0.0:5180`); macOS asks once to allow incoming connections. The menu shows the `http://<mac>.local:5180` URL (and a QR code later, if useful).
+- Kestrel listens on the LAN (e.g. `http://0.0.0.0:5180`); macOS asks once to allow incoming connections. The status window shows the `http://<mac>.local:5180` URL and its QR code.
+- A VPN client (e.g. FortiClient) can block the phone's incoming connection even with the macOS firewall off; then use Open in browser on the Mac.
 - Optional later: "Open at login" toggle. Not in v1.
 
-## Open decisions (decide before building, then move them up into the doc)
+## Songs
 
-- Chart (song) format: start with a simple JSON (`bpm`, `offset`, list of `{time, pad}`); consider MIDI file import later.
-- Where song audio comes from (my own backing tracks / metronome only; no copyrighted audio in the repo).
+- Chart format: JSON (`bpm`, `notes: [{time, pad}]`, optional `audio` + `audioStartMs`); spec in `protocol.md`.
+- Bundled songs (standalone too) are original practice songs written for this app, rated 1–5 stars from the chart (`web/src/difficulty.ts`).
+- Real songs: my own MIDI drum files and audio I own, dropped into the storage `songs/` folder; the Mac app converts the .mid. They stay on the Mac: no copyrighted audio or charts in the repo or on GitHub Pages.
 
 ## Conventions
 

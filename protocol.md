@@ -2,26 +2,74 @@
 
 The one place that defines the messages between the Mac app and the web UI. Both sides follow it.
 
-Transport: WebSocket at `/ws`, JSON text frames, one message per frame.
+## WebSocket `/ws`
 
-## Mac → UI
+JSON text frames, one message per frame.
 
-### `hit`
+### Mac → UI: `hit`
 
 Sent the moment the kit sends a MIDI note-on (velocity > 0).
 
 ```json
-{ "type": "hit", "note": 38, "velocity": 97, "t": 123456.78 }
+{ "type": "hit", "note": 38, "pad": "snare", "velocity": 97, "t": 123456.78 }
 ```
 
 | Field | Meaning |
 |-------|---------|
-| `note` | MIDI note number. The UI maps it to a pad (`web/src/chart.ts`, `NOTE_TO_PAD`). |
+| `note` | MIDI note number. |
+| `pad` | `kick` `snare` `hh` `t1` `t2` `t3` `crash` `ride`, from the pad map in storage (`docs/padmap.json`); `null` for an unmapped note. |
 | `velocity` | 1–127. Not judged yet. |
-| `t` | Ms since the Mac app started (monotonic `Stopwatch`), stamped in the MIDI callback. The UI does not use it yet. |
+| `t` | Mac clock: ms since the Mac app started (monotonic `Stopwatch`), stamped first thing in the MIDI callback. |
 
-For now the UI judges a hit at the moment the message arrives. Judging on the Mac against its song clock comes later (see CLAUDE.md).
+The UI judges the hit at `t` mapped to its own clock (see ping/pong), so Wi-Fi delay doesn't count.
 
-## UI → Mac
+### UI → Mac: `ping`, Mac → that UI: `pong`
 
-Nothing yet. The server reads and ignores incoming frames.
+Clock sync and round-trip measurement (`docs/latency.md`). The UI pings every 2 s (and 5 times right after connecting).
+
+```json
+{ "type": "ping", "id": 42 }
+{ "type": "pong", "id": 42, "t": 123456.78 }
+```
+
+`t` is the Mac clock when the ping arrived. Anything else the UI sends is ignored.
+
+## HTTP `/api` (storage)
+
+Plain JSON files in the data folder: `~/Library/Application Support/DrumHero/` (dev runs: `<repo>/data/`).
+Off the hit path; the UI loads what it needs before play starts.
+
+| Call | Does |
+|------|------|
+| `GET /api/docs/{name}` | The doc as JSON; 404 if it doesn't exist. `name`: `[a-z0-9-]{1,40}`. |
+| `PUT /api/docs/{name}` | Replaces the doc (body: any JSON, ≤ 1 MB; 400 if not JSON). Written atomically. |
+| `GET /api/songs` | Array of every `songs/*.json` that parses. The UI checks each chart's shape and skips bad ones. Before listing, the Mac app converts new or changed `songs/*.mid` (below). |
+| `GET /api/songs/audio/{file}` | A song's audio file from `songs/`: a bare file name, `.mp3` `.m4a` `.wav` `.aac` only; 404 otherwise. Range requests work. |
+
+Docs in use:
+
+| Doc | Shape | Written by |
+|-----|-------|------------|
+| `padmap` | `{ "36": "kick", "38": "snare", … }` MIDI note → pad. TD-1 defaults on first run; edit the file to remap. | Mac (default), user |
+| `progress` | `{ "best": { "<chart id>": 0.85 }, "last": "<chart id>" }` best clean practice tempo (rate of the chart's BPM), last practised. | UI |
+| `song-offsets` | `{ "<chart id>": 20 }` ms to move a song's audio against its notes (+ = music later), set in Play's pause sheet. Kept out of the song file so a re-import keeps it. | UI |
+
+### Song file (`songs/<anything>.json`)
+
+```json
+{ "id": "my-song", "title": "My Song", "genre": "Rock", "bpm": 100,
+  "notes": [ { "time": 2400, "pad": "kick" }, { "time": 3000, "pad": "snare" } ] }
+```
+
+`time` is ms from the song start. Leave the first bar empty: the count-in plays there.
+
+Optional: `"audio": "My Song.m4a"` (a file in `songs/`) and `"audioStartMs": 2000`, the chart ms where the audio file's start plays. The UI fetches and decodes it before play starts and plays it on the song clock; tempo below 100% also lowers the pitch.
+
+### MIDI import (`songs/<name>.mid`)
+
+Drop `<name>.mid` (and `<name>.mp3|m4a|wav|aac`, same name) into `songs/`, then refresh the page. The Mac app writes `<name>.json`:
+
+- Notes from the General MIDI drum channel (10) only, mapped by the GM drum map (35/36 kick, 37–40 snare, 41/43 t3, 45/47 t2, 48/50 t1, 42/44/46 hh, 49/52/55/57 crash, 51/53/59 ride); other notes are dropped. One pad hit twice within 25 ms counts once.
+- Times follow the file's tempo map. `bpm` is the first tempo (the metronome and bar numbers assume it stays).
+- If the first note is in bar 1, everything moves one bar later for the count-in, and `audioStartMs` moves the audio with it (the .mid and the audio are assumed to start together).
+- `id` from the file name, `title` the file name, `genre` `"Imported"`. Edit `title` and `genre` in the json: a re-import keeps them. `midi` records which .mid it came from: the chart is rebuilt when the .mid or its audio file changes.

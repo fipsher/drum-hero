@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Dev storage (songs, settings) written by the Mac app
+/data/

@@ -2,7 +2,9 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
 var mac = builder.AddProject<Projects.DrumHero_Mac>("mac")
-    .WithHttpEndpoint();
+    .WithHttpEndpoint()
+    // Dev storage in the repo (git-ignored); the installed app uses ~/Library/Application Support/DrumHero.
+    .WithEnvironment("DataDir", Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../data")));
 
 builder.AddViteApp("web", "../../web")
     // Not proxied, so Vite itself listens on the LAN at a fixed port the phone can bookmark.

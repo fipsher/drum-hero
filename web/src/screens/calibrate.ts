@@ -5,6 +5,7 @@ import { audibleTimeAt, audio, click, unlockAudio } from '../audio'
 import { DEMO_SONGS, PAD_COLOR, type Note, type Pad } from '../chart'
 import { measure, offsets } from '../calibrate'
 import { padIcon } from '../icons'
+import { kitLatency } from '../kit'
 import { Highway, bindPads, offsetMs, setOffsetMs, setVisualMs, signed, visualMs } from '../stage'
 
 const BPM = 90
@@ -96,14 +97,15 @@ export function calibrateScreen(root: HTMLElement) {
         <div class="card check">
           <div><span>Sound delay</span><b>${signed(soundDelay())} ms</b></div>
           <div><span>Screen delay</span><b>${signed(screenMs)} ms</b></div>
+          ${kitLatency() ? `<div><span>Wi-Fi round trip</span><b>${kitLatency()!.rtt} ms ±${kitLatency()!.jitter}</b></div>` : ''}
         </div>
         <p>Sound delay moves when your hits are judged; screen delay draws notes earlier so they reach the line on the beat.
-        Kit hits travel over Wi-Fi to this device: the average is calibrated out, but if timing feels jumpy, move closer to the router.</p>
+        Wi-Fi delay is measured and removed automatically: kit hits are judged at the moment the Mac received them.
+        Over 30 ms round trip, move closer to the router.</p>
         <div class="calib-actions column">
           <a class="btn" href="#/play/${DEMO_SONGS[0].id}" data-act="save">Save and test with a song</a>
           <a class="btn btn-primary" href="#/setup" data-act="save">Save</a>
         </div>`
-      // shortcut: no Wi-Fi round-trip row; it needs a ping/echo message in protocol.md and HitHub. Add with the Mac-side judging.
     }
   }
 

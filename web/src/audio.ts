@@ -36,3 +36,18 @@ export function click(when: number, accent: boolean) {
   osc.start(when)
   osc.stop(when + 0.05)
 }
+
+let track: { file: string; buffer: Promise<AudioBuffer | undefined> } | undefined
+
+/** A song's audio from the Mac, decoded, or undefined if it can't be had. Keeps one: a 4-minute song is ~90 MB decoded. */
+export function loadTrack(file: string) {
+  if (track?.file !== file)
+    track = {
+      file,
+      buffer: fetch(`./api/songs/audio/${encodeURIComponent(file)}`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((bytes) => audio().decodeAudioData(bytes))
+        .catch(() => ((track = undefined), undefined)), // try again next time
+    }
+  return track.buffer
+}

@@ -13,19 +13,22 @@ var web = ServerApp.Build(args);
 web.StartAsync().GetAwaiter().GetResult();
 
 var hub = web.Services.GetRequiredService<HitHub>();
-using var midi = MidiInput.Open(hub, web.Logger);
+var store = web.Services.GetRequiredService<Store>();
+store.BeforeSongs = () => SongImport.Run(store.SongsDir, web.Logger);
+var pads = new PadMap(store, web.Logger);
+using var midi = new MidiInput(hub, pads, web.Logger);
 
 // SIGTERM (logout, Aspire stop) stops the web host but not the UI loop; close the UI too so the process exits.
 web.Lifetime.ApplicationStopping.Register(() => Dispatcher.UIThread.Post(() =>
     (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown()));
 
-AppBuilder.Configure(() => new TrayApp(PhoneUrl(web.Urls)))
+AppBuilder.Configure(() => new StatusApp(PhoneUrl(web.Urls), store.SongsDir, () => midi.KitName, () => hub.ClientCount))
     .UsePlatformDetect()
-    .StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
+    .StartWithClassicDesktopLifetime(args, ShutdownMode.OnMainWindowClose);
 
-// Tray Quit / Cmd-Q / logout all land here: the backend dies with the app.
+// Closing the window / Quit / Cmd-Q / logout all land here: the backend dies with the app.
 web.Logger.LogInformation("UI closed, stopping backend");
-midi?.StopEventsListening();
+midi.Dispose();
 // Task.Run: Avalonia's sync context is still installed but no longer pumping, so awaiting on it would deadlock.
 Task.Run(() => web.StopAsync()).GetAwaiter().GetResult();
 

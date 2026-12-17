@@ -1,20 +1,21 @@
 // Songs library: one list, genre filter, tap a song to see its pads and play it.
 
-import { unlockAudio } from '../audio'
-import { DEMO_SONGS, PAD_COLOR, PAD_NAME, chartLength, type Chart, type Pad } from '../chart'
+import { loadTrack, unlockAudio } from '../audio'
+import { LIBRARY, PAD_COLOR, PAD_NAME, chartLength, type Chart, type Pad } from '../chart'
 import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
+import { stars, starText } from '../difficulty'
 import { tabBar } from '../nav'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`
 const padsOf = (c: Chart) => [...new Set(c.notes.map((n) => n.pad))] as Pad[]
 
-// shortcut: demo songs only; load the library from /api when the backend stores songs.
-const songs = DEMO_SONGS
+const songs = LIBRARY
 
 export function songsScreen(root: HTMLElement) {
   let genre = 'All'
+  let level = 0 // 0 = any number of stars
   let query = ''
   let open: string | undefined
 
@@ -29,12 +30,14 @@ export function songsScreen(root: HTMLElement) {
         <input type="search" placeholder="Search" aria-label="Search songs">
       </label>
       <div class="genres" role="group" aria-label="Genre"></div>
+      <div class="levels" role="group" aria-label="Difficulty"></div>
       <ul class="song-list"></ul>
       ${tabBar('songs')}
     </div>`
 
   const kit = root.querySelector<HTMLElement>('#kit')!
   const genresEl = root.querySelector<HTMLElement>('.genres')!
+  const levelsEl = root.querySelector<HTMLElement>('.levels')!
   const list = root.querySelector<HTMLElement>('.song-list')!
 
   const showKit = (on: boolean) => {
@@ -47,9 +50,13 @@ export function songsScreen(root: HTMLElement) {
     genresEl.innerHTML = genres
       .map((g) => `<button class="pill" data-genre="${esc(g)}" aria-pressed="${g === genre}">${esc(g)}</button>`)
       .join('')
-    const shown = songs.filter(
-      (s) => (genre === 'All' || s.genre === genre) && s.title.toLowerCase().includes(query.toLowerCase()),
-    )
+    levelsEl.innerHTML = [0, 1, 2, 3, 4, 5]
+      .map((n) => `<button class="pill" data-level="${n}" aria-pressed="${n === level}"${n ? ` aria-label="${n} star${n > 1 ? 's' : ''}"` : ''}>${n ? `${n} ★` : 'Any level'}</button>`)
+      .join('')
+    // Easiest first, so the list reads as a path from beginner to hard.
+    const shown = songs
+      .filter((s) => (genre === 'All' || s.genre === genre) && (!level || stars(s) === level) && s.title.toLowerCase().includes(query.toLowerCase()))
+      .sort((a, b) => stars(a) - stars(b) || a.title.localeCompare(b.title))
     list.innerHTML = shown.length
       ? shown.map((s) => songRow(s, s.id === open)).join('')
       : `<li class="empty">No songs match.</li>`
@@ -68,7 +75,8 @@ export function songsScreen(root: HTMLElement) {
     return `<li class="song${isOpen ? ' open' : ''}">
       <button class="song-row" data-song="${esc(s.id)}" aria-expanded="${isOpen}">
         <span class="song-title">${esc(s.title)}</span>
-        <span class="song-meta">${esc(s.genre)} · ${s.bpm} BPM · ${mmss(chartLength(s))}</span>
+        <span class="song-stars" aria-label="Difficulty ${stars(s)} of 5">${starText(stars(s))}</span>
+        <span class="song-meta">${esc(s.genre)} · ${s.bpm} BPM · ${mmss(chartLength(s))}${s.audio ? ' · ♪ music' : ''}</span>
       </button>${details}</li>`
   }
 
@@ -76,10 +84,17 @@ export function songsScreen(root: HTMLElement) {
   root.querySelector('.songs')!.addEventListener('click', (e) => {
     const el = e.target as HTMLElement
     const g = el.closest<HTMLElement>('[data-genre]')
+    const lv = el.closest<HTMLElement>('[data-level]')
     const row = el.closest<HTMLElement>('[data-song]')
     if (el.closest('[data-play]')) unlockAudio() // inside the tap, or iOS keeps audio (and the song clock) off
     else if (g) (genre = g.dataset.genre!), render()
-    else if (row) (open = open === row.dataset.song ? undefined : row.dataset.song), render()
+    else if (lv) (level = Number(lv.dataset.level)), render()
+    else if (row) {
+      open = open === row.dataset.song ? undefined : row.dataset.song
+      const audioFile = songs.find((s) => s.id === open)?.audio
+      if (audioFile) void loadTrack(audioFile) // start fetching while the player reads the details
+      render()
+    }
   })
   root.querySelector('input')!.addEventListener('input', (e) => {
     query = (e.target as HTMLInputElement).value

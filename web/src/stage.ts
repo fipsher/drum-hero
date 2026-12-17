@@ -1,9 +1,10 @@
 // The playing surface shared by Play and Practice: canvas highway, pad tiles, input, and device settings.
 
-import { LANES, PAD_COLOR, PAD_NAME, beatMs, type Note, type Pad } from './chart'
+import { LANES, PAD_COLOR, PAD_NAME, beatMs, type Chart, type Note, type Pad } from './chart'
 import { padIcon } from './icons'
 import type { Judgment } from './judge'
-import { isKitConnected, onKitHit, onKitStatus } from './kit'
+import { getJson, putJson } from './api'
+import { isKitConnected, kitLatency, onKitHit, onKitStatus } from './kit'
 
 const LOOKAHEAD_MS = 1800 // chart ms a note takes to fall from the top to the hit line
 const KEYS: Record<string, Pad> = { a: 'hh', s: 'crash', d: 'snare', f: 't1', j: 't2', k: 't3', l: 'ride', ' ': 'kick' }
@@ -16,11 +17,60 @@ export const setOffsetMs = (ms: number) => localStorage.setItem('dh.offsetMs', S
 /** Screen delay (ms): notes are drawn this much ahead so they reach the line when they sound. Set by Calibration. */
 export const visualMs = () => Number(localStorage.getItem('dh.visualMs')) || 0
 export const setVisualMs = (ms: number) => localStorage.setItem('dh.visualMs', String(ms))
-// shortcut: best clean practice tempo per chart in localStorage; move to backend storage with the rest.
+// Practice progress: localStorage for standalone mode, mirrored to the Mac's storage (`progress` doc) when connected.
+type Progress = { best: Record<string, number>; last?: string }
 export const bestRate = (id: string) => Number(localStorage.getItem(`dh.best.${id}`)) || 0
-export const setBestRate = (id: string, rate: number) => localStorage.setItem(`dh.best.${id}`, String(rate))
 export const lastPractised = () => localStorage.getItem('dh.lastPractice') ?? undefined
-export const setLastPractised = (id: string) => localStorage.setItem('dh.lastPractice', id)
+export function setBestRate(id: string, rate: number) {
+  localStorage.setItem(`dh.best.${id}`, String(rate))
+  putJson('docs/progress', localProgress())
+}
+export function setLastPractised(id: string) {
+  if (lastPractised() === id) return
+  localStorage.setItem('dh.lastPractice', id)
+  putJson('docs/progress', localProgress())
+}
+function localProgress(): Progress {
+  const best: Record<string, number> = {}
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)!
+    if (key.startsWith('dh.best.')) best[key.slice(8)] = bestRate(key.slice(8))
+  }
+  return { best, last: lastPractised() }
+}
+/** Merges the Mac's copy in (best of both) and sends back anything only this device had. */
+// Per-song music offset (ms, + = music later): lines the audio file up with the chart. A property of the files, not the device, so it lives on the Mac.
+let songOffsets: Record<string, number> = {}
+export const musicStartMs = (c: Chart) => (c.audioStartMs ?? 0) + (songOffsets[c.id] ?? 0)
+export const musicOffsetMs = (id: string) => songOffsets[id] ?? 0
+export function setMusicOffsetMs(id: string, ms: number) {
+  songOffsets = { ...songOffsets, [id]: ms }
+  putJson('docs/song-offsets', songOffsets)
+}
+export async function loadSongOffsets() {
+  const r = await getJson<Record<string, unknown>>('docs/song-offsets')
+  if (r && typeof r === 'object') songOffsets = Object.fromEntries(Object.entries(r).filter(([, v]) => typeof v === 'number')) as Record<string, number>
+}
+
+export async function syncProgress() {
+  const remote = await getJson<Progress>('docs/progress')
+  if (!remote) return putJson('docs/progress', localProgress())
+  for (const [id, rate] of Object.entries(remote.best ?? {}))
+    if (typeof rate === 'number' && rate > bestRate(id)) localStorage.setItem(`dh.best.${id}`, String(rate))
+  if (remote.last && !lastPractised()) localStorage.setItem('dh.lastPractice', remote.last)
+  const merged = localProgress()
+  if (JSON.stringify(merged) !== JSON.stringify(remote)) putJson('docs/progress', merged)
+}
+
+/** Kit hits are judged at their Mac time but arrive later over Wi-Fi: wait this long (ms) past a note's
+ *  window before calling it missed, or a late-but-good hit on a slow hop would land on an expired note. Taps: no wait. */
+export const lateGraceMs = () => (isKitConnected() ? 100 : 0)
+
+/** "Wi-Fi 14 ms ±3" once the round trip to the Mac is measured. */
+export const latencyText = () => {
+  const l = kitLatency()
+  return l ? `Wi-Fi ${l.rtt} ms ±${l.jitter}` : ''
+}
 export const metronomeOn = () => localStorage.getItem('dh.metronome') !== 'off'
 export const toggleMetronome = () => localStorage.setItem('dh.metronome', metronomeOn() ? 'off' : 'on')
 
@@ -152,9 +202,9 @@ export function bindPads(screen: HTMLElement, input: PadInput) {
     input.onHit(pad, e.timeStamp)
   }
   addEventListener('keydown', onKey)
-  // shortcut: hits are judged on the phone at WebSocket arrival time, which adds Wi-Fi jitter.
-  // Upgrade: judge on the Mac against its song clock (CLAUDE.md) once the Mac loads charts and syncs clocks.
-  const offHit = onKitHit((pad, arrivedAt) => input.onHit(pad, arrivedAt))
+  // Kit hits arrive at their Mac time mapped to this clock (kit.ts), so Wi-Fi delay doesn't move the judgment.
+  // Next: judge on the Mac itself (docs/latency.md, phase 5).
+  const offHit = onKitHit((pad, at) => input.onHit(pad, at))
   const showMac = (mac: boolean) => {
     screen.classList.toggle('show-keys', !mac)
     input.onMac?.(mac)

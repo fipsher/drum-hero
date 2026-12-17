@@ -4,10 +4,11 @@ import { NOTE_TO_PAD, PAD_COLOR, PAD_NAME, type Pad } from '../chart'
 import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
 import { tabBar } from '../nav'
-import { offsetMs, signed, visualMs } from '../stage'
+import { getJson } from '../api'
+import { latencyText, offsetMs, signed, visualMs } from '../stage'
 
 const PADS: Pad[] = ['kick', 'snare', 'hh', 't1', 't2', 't3', 'crash', 'ride']
-const notesOf = (p: Pad) => Object.entries(NOTE_TO_PAD).filter(([, pad]) => pad === p).map(([n]) => n).join(' · ')
+const notesOf = (map: Record<string, string>, p: Pad) => Object.entries(map).filter(([, pad]) => pad === p).map(([n]) => n).join(' · ') || '—'
 
 export function setupScreen(root: HTMLElement) {
   const calibrated = localStorage.getItem('dh.visualMs') !== null
@@ -28,10 +29,8 @@ export function setupScreen(root: HTMLElement) {
         </a>
         <section>
           <h2 class="label">Pads</h2>
-          <p class="pads-note">Same icon and color everywhere: lane, hit line, results. MIDI notes are the TD-1 defaults.</p>
-          <ul class="pad-legend">${PADS.map(
-            (p) => `<li><span style="color:${PAD_COLOR[p]}">${padIcon(p, 30)}</span><b>${PAD_NAME[p]}</b><small>MIDI ${notesOf(p)}</small></li>`,
-          ).join('')}</ul>
+          <p class="pads-note" id="pads-note"></p>
+          <ul class="pad-legend"></ul>
         </section>
       </div>
       ${tabBar('setup')}
@@ -39,9 +38,23 @@ export function setupScreen(root: HTMLElement) {
   const kit = root.querySelector<HTMLElement>('#kit')!
   const showKit = (on: boolean) => {
     kit.className = `chip ${on ? 'chip-ok' : 'chip-warn'}`
-    kit.innerHTML = `<span class="dot"></span>${on ? 'Mac connected' : 'No Mac'}`
+    kit.innerHTML = `<span class="dot"></span>${on ? `Mac connected${latencyText() ? ` · ${latencyText()}` : ''}` : 'No Mac'}`
   }
+  const showPads = (map: Record<string, string>, fromMac: boolean) => {
+    root.querySelector('#pads-note')!.textContent = `Same icon and color everywhere: lane, hit line, results. ${
+      fromMac ? 'MIDI notes from the Mac (edit docs/padmap.json in its data folder).' : 'MIDI notes are the TD-1 defaults.'
+    }`
+    root.querySelector('.pad-legend')!.innerHTML = PADS.map(
+      (p) => `<li><span style="color:${PAD_COLOR[p]}">${padIcon(p, 30)}</span><b>${PAD_NAME[p]}</b><small>MIDI ${notesOf(map, p)}</small></li>`,
+    ).join('')
+  }
+  showPads(NOTE_TO_PAD, false)
+  void getJson<Record<string, string>>('docs/padmap').then((map) => map && root.contains(kit) && showPads(map, true))
+  const refresh = setInterval(() => showKit(isKitConnected()), 2000) // the round trip keeps changing
   showKit(isKitConnected())
   const off = onKitStatus(showKit)
-  return () => void off()
+  return () => {
+    off()
+    clearInterval(refresh)
+  }
 }

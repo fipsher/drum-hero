@@ -11,6 +11,8 @@ export type Chart = {
   genre: string
   bpm: number
   notes: Note[] // sorted by time
+  audio?: string // file name in the Mac's songs folder, served at /api/songs/audio/<file>
+  audioStartMs?: number // chart ms where the audio file's start plays
 }
 
 /** Lanes left to right, as on the kit. Kick has no lane: it is a bar across all of them. */
@@ -39,9 +41,9 @@ export const beatMs = (bpm: number) => 60000 / bpm
 export const chartLength = (c: Chart) => (c.notes.at(-1)?.time ?? 0)
 
 /** One bar written as a step grid per pad: 'x' = hit, anything else = rest. All rows of a bar have the same length. */
-type Bar = Partial<Record<Pad, string>>
+export type Bar = Partial<Record<Pad, string>>
 
-function build(id: string, title: string, genre: string, bpm: number, bars: Bar[]): Chart {
+export function build(id: string, title: string, genre: string, bpm: number, bars: Bar[]): Chart {
   const barMs = beatMs(bpm) * 4
   const notes: Note[] = []
   bars.forEach((bar, b) => {
@@ -56,9 +58,9 @@ function build(id: string, title: string, genre: string, bpm: number, bars: Bar[
   return { id, title, genre, bpm, notes }
 }
 
-const times = (n: number, bar: Bar) => Array<Bar>(n).fill(bar)
+export const times = (n: number, bar: Bar) => Array<Bar>(n).fill(bar)
 
-const rock: Bar = { hh: 'x.x.x.x.x.x.x.x.', snare: '....x.......x...', kick: 'x.......x.......' }
+export const rock: Bar = { hh: 'x.x.x.x.x.x.x.x.', snare: '....x.......x...', kick: 'x.......x.......' }
 const rockFill: Bar = { snare: 'x.x.x.x.........', t1: '........x.x.....', t3: '............x.x.', kick: 'x...............' }
 
 const disco: Bar = { hh: '..x...x...x...x.', snare: '....x.......x...', kick: 'x...x...x...x...' }
@@ -68,7 +70,7 @@ const funk: Bar = { hh: 'x.x.x.x.x.x.x.x.', snare: '....x..x.x..x...', kick: 'x.
 // 12 steps per bar = eighth-note triplets.
 const shuffle: Bar = { ride: 'x.xx.xx.xx.x', snare: '...x.....x..', kick: 'x.....x.....' }
 
-const withCrash = (bar: Bar): Bar => ({ ...bar, crash: 'x' })
+export const withCrash = (bar: Bar): Bar => ({ ...bar, crash: 'x' })
 
 export const DEMO_SONGS: Chart[] = [
   build('backbeat-basics', 'Backbeat Basics', 'Rock', 88, [
@@ -120,7 +122,39 @@ export const GROOVES: Chart[] = [
   ]),
 ]
 
-export const findChart = (id: string) => [...DEMO_SONGS, ...GROOVES].find((c) => c.id === id)
+/** Songs shown in the library: the bundled demos, the original rock songs (main.ts adds them), plus the Mac's `songs/*.json`. */
+export const LIBRARY: Chart[] = [...DEMO_SONGS]
+
+const PADS = new Set<string>(Object.keys(PAD_NAME))
+
+/** A chart from a file (untrusted): checks the shape, sorts the notes; undefined if it doesn't fit. */
+export function parseChart(x: unknown): Chart | undefined {
+  const c = x as Partial<Chart> | null
+  const ok =
+    typeof c === 'object' && c !== null &&
+    typeof c.id === 'string' && /^[\w-]{1,60}$/.test(c.id) &&
+    typeof c.title === 'string' && c.title.length > 0 && c.title.length <= 100 &&
+    typeof c.genre === 'string' && c.genre.length <= 40 &&
+    typeof c.bpm === 'number' && c.bpm >= 30 && c.bpm <= 300 &&
+    Array.isArray(c.notes) && c.notes.length > 0 && c.notes.length <= 50000 &&
+    c.notes.every((n) => typeof n?.time === 'number' && Number.isFinite(n.time) && n.time >= 0 && PADS.has(n.pad)) &&
+    (c.audio == null || (typeof c.audio === 'string' && /^[^/\\.][^/\\]{0,199}\.(mp3|m4a|wav|aac)$/i.test(c.audio))) &&
+    (c.audioStartMs == null || (typeof c.audioStartMs === 'number' && Math.abs(c.audioStartMs) <= 600_000))
+  if (!ok) return undefined
+  return {
+    id: c.id!, title: c.title!, genre: c.genre || 'Other', bpm: c.bpm!,
+    notes: c.notes!.map((n) => ({ time: n.time, pad: n.pad })).sort((a, b) => a.time - b.time),
+    ...(typeof c.audio === 'string' ? { audio: c.audio, audioStartMs: c.audioStartMs ?? 0 } : {}),
+  }
+}
+
+/** Adds valid charts from the Mac, skipping broken ones and ids already taken. */
+export function addSongs(raw: unknown[]) {
+  for (const c of raw.map(parseChart))
+    if (c && !LIBRARY.some((s) => s.id === c.id) && !GROOVES.some((g) => g.id === c.id)) LIBRARY.push(c)
+}
+
+export const findChart = (id: string) => [...LIBRARY, ...GROOVES].find((c) => c.id === id)
 export const isGroove = (c: Chart) => GROOVES.includes(c)
 
 export const barMsOf = (c: Chart) => beatMs(c.bpm) * 4

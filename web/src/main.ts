@@ -2,7 +2,9 @@
 // #/songs, #/grooves, #/setup, #/calibrate, #/play/<id>, #/practice/<id>/<bar>, #/results
 
 import './style.css'
-import { findChart } from './chart'
+import { getJson } from './api'
+import { LIBRARY, addSongs, findChart } from './chart'
+import { ROCK_SONGS } from './rock'
 import { connectKit } from './kit'
 import { playScreen } from './screens/play'
 import { calibrateScreen } from './screens/calibrate'
@@ -11,6 +13,7 @@ import { practiceScreen } from './screens/practice'
 import { resultsScreen } from './screens/results'
 import { setupScreen } from './screens/setup'
 import { songsScreen } from './screens/songs'
+import { loadSongOffsets, syncProgress } from './stage'
 
 const app = document.querySelector<HTMLElement>('#app')!
 let leave: (() => void) | undefined
@@ -28,6 +31,8 @@ function route() {
   else leave = songsScreen(app)
 }
 
+LIBRARY.push(...ROCK_SONGS.map(([c]) => c))
 addEventListener('hashchange', route)
 connectKit()
-route()
+// Connected mode: the Mac's songs and progress first (2 s at most). Standalone: nothing to wait for.
+void Promise.all([getJson<unknown[]>('songs').then((s) => Array.isArray(s) && addSongs(s)), syncProgress(), loadSongOffsets()]).finally(route)

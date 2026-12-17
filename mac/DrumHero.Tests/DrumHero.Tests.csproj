@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DrumHero.Server\DrumHero.Server.csproj" />
+    <ProjectReference Include="..\DrumHero.Mac\DrumHero.Mac.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_SONGS, GROOVES, type Note } from './chart'
+import { ROCK_SONGS } from './rock'
 import { Judge } from './judge'
 
 const notes: Note[] = [
@@ -71,9 +72,19 @@ describe('Judge', () => {
   })
 })
 
+describe('late delivery (kit over Wi-Fi)', () => {
+  it('still judges a hit that arrives after its window, if expiry waits out the grace', () => {
+    const j = new Judge([{ time: 1000, pad: 'snare' }])
+    // Hit at Mac time 1040 (good), delivered at 1110 after a slow hop; the frame before delivery runs at 1100.
+    expect(j.expire(1100 - 100)).toEqual([]) // with 100 ms grace the note is still open
+    expect(j.hit('snare', 1040)?.kind).toBe('good')
+    expect(new Judge([{ time: 1000, pad: 'snare' }]).expire(1100)).toHaveLength(1) // without grace it was already gone
+  })
+})
+
 describe('demo songs', () => {
   it('are sorted, start after the lead-in and use known pads', () => {
-    for (const s of [...DEMO_SONGS, ...GROOVES]) {
+    for (const s of [...DEMO_SONGS, ...ROCK_SONGS.map(([c]) => c), ...GROOVES]) {
       expect(s.notes.length).toBeGreaterThan(GROOVES.includes(s) ? 10 : 50)
       expect(s.notes[0].time).toBeGreaterThanOrEqual(60000 / s.bpm * 4 - 1)
       s.notes.forEach((n, i) => i && expect(n.time).toBeGreaterThanOrEqual(s.notes[i - 1].time))
