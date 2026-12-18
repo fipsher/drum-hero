@@ -1,10 +1,10 @@
 // Chart → written drum notation (pure, no VexFlow): notes snapped to sixteenths or eighth triplets per beat,
 // split into a hands voice (stems up) and a feet voice (kick, stems down), with note and rest durations per beat.
 
-import { LEAD_IN_BARS, barMsOf, beatMs, type Chart, type Pad } from './chart'
+import { LEAD_IN_BARS, barMsOf, beatMs, type Art, type Chart, type Pad } from './chart'
 
 /** A written note: the chart notes (time + pad) that sound together in one voice. */
-export type Hit = { pad: Pad; time: number }
+export type Hit = { pad: Pad; time: number; art?: Art }
 /** One event in a voice within a beat: `slots` long on the beat's grid. Rests have no hits. */
 export type Event = { slots: number; hits: Hit[] }
 /** grid 4 = sixteenths, 3 = eighth triplets. */
@@ -12,6 +12,40 @@ export type Beat = { grid: 3 | 4; hands: Event[]; feet: Event[] }
 export type NotatedBar = { number: number; start: number; beats: Beat[] }
 
 const UNITS = 12 // per beat: both grids fit (16ths = 3 units, triplet 8ths = 4)
+
+/** Played with a foot: written below, stems down. */
+const isFoot = (h: Hit) => h.pad === 'kick' || h.art === 'foot'
+
+// Percussion clef positions (the usual drum key): cymbals as x heads above, kick at the bottom.
+export const KEY: Record<Pad, string> = {
+  crash: 'a/5/x2', hh: 'g/5/x2', ride: 'f/5/x2', t1: 'e/5', t2: 'd/5', snare: 'c/5', t3: 'a/4', kick: 'f/4',
+}
+
+/** How one hit is written: its VexFlow key, plus an articulation glyph, a text mark, brackets (ghost) or a grace note (flam). */
+export type Written = { key: string; artic?: string; text?: string; ghost?: boolean; flam?: boolean }
+
+export function writtenNote(pad: Pad, art?: Art): Written {
+  const key = KEY[pad]
+  switch (art) {
+    case 'open': return { key, artic: 'ah' } // small circle above
+    case 'half': return { key, text: 'ø' }
+    case 'foot': return { key: 'd/4/x2' } // x below the staff
+    case 'accent': return { key, artic: 'a>' }
+    case 'ghost': return { key, ghost: true }
+    case 'rim': return { key: 'c/5/x2' }
+    case 'xstick': return { key: 'c/5/cx' } // circled x
+    case 'flam': return { key, flam: true }
+    case 'bell': return { key: 'f/5/d2' } // diamond head
+    case 'choke': return { key, text: "'" }
+    default: return { key }
+  }
+}
+
+/** Staff height of a key like 'g/5/x2': one step per letter. */
+export const keyLine = (key: string) => {
+  const [letter, octave] = key.split('/')
+  return Number(octave) * 7 + 'cdefgab'.indexOf(letter)
+}
 
 /** Bars `from`..`to` (1-based, as barAt counts them) of the chart as notation. */
 export function notate(chart: Chart, from: number, to: number): NotatedBar[] {
@@ -25,7 +59,7 @@ export function notate(chart: Chart, from: number, to: number): NotatedBar[] {
     const b = Math.floor(u / UNITS)
     if (b < 0 || b >= nBeats) continue
     const at = units[b].get(u - b * UNITS) ?? []
-    if (!at.some((h) => h.pad === n.pad)) at.push({ pad: n.pad, time: n.time })
+    if (!at.some((h) => h.pad === n.pad)) at.push({ pad: n.pad, time: n.time, ...(n.art ? { art: n.art } : {}) })
     units[b].set(u - b * UNITS, at)
   }
 
@@ -43,8 +77,8 @@ export function notate(chart: Chart, from: number, to: number): NotatedBar[] {
     }
     beats.push({
       grid,
-      hands: events(slots.map((s) => s.filter((h) => h.pad !== 'kick')), grid),
-      feet: events(slots.map((s) => s.filter((h) => h.pad === 'kick')), grid),
+      hands: events(slots.map((s) => s.filter((h) => !isFoot(h))), grid),
+      feet: events(slots.map((s) => s.filter(isFoot)), grid),
     })
   }
   return Array.from({ length: to - from + 1 }, (_, i) => ({

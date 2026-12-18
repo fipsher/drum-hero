@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { build, rock, type Chart } from './chart'
-import { duration, notate } from './notation'
+import { duration, keyLine, notate, writtenNote } from './notation'
 
 const pads = (e: { hits: { pad: string }[] }) => e.hits.map((h) => h.pad).sort().join('+') || 'rest'
 const shape = (events: { slots: number; hits: { pad: string }[] }[]) => events.map((e) => `${pads(e)}:${e.slots}`)
@@ -59,5 +59,30 @@ describe('duration', () => {
   })
   it('maps triplet-grid lengths', () => {
     expect([1, 2, 3].map((s) => duration(s, 3))).toEqual([['8', 0, true], ['q', 0, true], ['q', 0, false]])
+  })
+})
+
+describe('articulations', () => {
+  it('keeps them on the written hits and puts the foot hi-hat with the kick', () => {
+    const chart: Chart = { id: 'a', title: 'A', genre: 'x', bpm: 120, notes: [
+      { time: 2000, pad: 'hh', art: 'open' }, { time: 2000, pad: 'kick' }, { time: 2500, pad: 'hh', art: 'foot' },
+    ] }
+    const [bar] = notate(chart, 1, 1)
+    expect(bar.beats[0].hands[0].hits).toEqual([{ pad: 'hh', time: 2000, art: 'open' }])
+    expect(bar.beats[1].feet[0].hits).toEqual([{ pad: 'hh', time: 2500, art: 'foot' }])
+  })
+
+  it('writes each articulation the usual way', () => {
+    expect(writtenNote('snare')).toEqual({ key: 'c/5' })
+    expect(writtenNote('hh', 'open')).toEqual({ key: 'g/5/x2', artic: 'ah' })
+    expect(writtenNote('hh', 'foot')).toEqual({ key: 'd/4/x2' })
+    expect(writtenNote('snare', 'ghost')).toEqual({ key: 'c/5', ghost: true })
+    expect(writtenNote('snare', 'xstick')).toEqual({ key: 'c/5/cx' })
+    expect(writtenNote('ride', 'bell')).toEqual({ key: 'f/5/d2' })
+    expect(writtenNote('t1', 'accent')).toEqual({ key: 'e/5', artic: 'a>' })
+  })
+
+  it('orders keys bottom to top', () => {
+    expect(['g/5/x2', 'd/4/x2', 'c/5', 'f/4'].sort((a, b) => keyLine(a) - keyLine(b))).toEqual(['d/4/x2', 'f/4', 'c/5', 'g/5/x2'])
   })
 })
