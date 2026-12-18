@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIBRARY, addSongs, parseChart, playStartMs } from './chart'
+import { LIBRARY, addSongs, parseChart, playStartMs, readSongFile } from './chart'
 
 const good = { id: 'my-song', title: 'My Song', genre: 'Rock', bpm: 100, notes: [{ time: 3000, pad: 'snare' }, { time: 2400, pad: 'kick' }] }
 
@@ -57,5 +57,19 @@ describe('playStartMs', () => {
   })
   it('starts at 0 when the first note comes soon anyway', () => {
     expect(playStartMs({ id: 'b', title: 'B', genre: 'Rock', bpm: 120, notes: [{ time: 2000, pad: 'kick' }] })).toBe(0)
+  })
+})
+
+describe('readSongFile', () => {
+  const song = { id: 'heathens', title: 'Heathens', genre: 'Alt rock', bpm: 90, youtube: { id: 'UprcpdwuwCg', startMs: -18299 }, notes: [{ time: 24000, pad: 'kick' }] }
+  const none = () => false
+  it('reads a song file', () => {
+    const c = readSongFile(JSON.stringify(song), none)
+    expect(typeof c === 'object' && c.youtube).toEqual({ id: 'UprcpdwuwCg', startMs: -18299 })
+  })
+  it('explains what is wrong', () => {
+    expect(readSongFile('{"id": "x",', none)).toMatch(/not JSON/)
+    expect(readSongFile('{"hello": 1}', none)).toMatch(/not a Drum Hero song/)
+    expect(readSongFile(JSON.stringify(song), (id) => id === 'heathens')).toMatch(/built-in/)
   })
 })

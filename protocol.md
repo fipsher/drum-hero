@@ -44,6 +44,7 @@ Off the hit path; the UI loads what it needs before play starts.
 | `GET /api/docs/{name}` | The doc as JSON; 404 if it doesn't exist. `name`: `[a-z0-9-]{1,40}`. |
 | `PUT /api/docs/{name}` | Replaces the doc (body: any JSON, ≤ 1 MB; 400 if not JSON). Written atomically. |
 | `GET /api/songs` | Array of every `songs/*.json` that parses. The UI checks each chart's shape and skips bad ones. Before listing, the Mac app converts new or changed `songs/*.mid` (below). |
+| `PUT /api/songs/{id}` | Saves an imported song as `songs/<id>.json`, replacing one with that id (body: the chart JSON, ≤ 4 MB; 400 if not JSON or `id` isn't `[A-Za-z0-9_-]{1,60}`). Written atomically. The UI checks the chart's shape before sending; the Songs page's Import button uses it. |
 | `GET /api/songs/audio/{file}` | A song's audio file from `songs/`: a bare file name, `.mp3` `.m4a` `.wav` `.aac` only; 404 otherwise. Range requests work. |
 
 Docs in use:

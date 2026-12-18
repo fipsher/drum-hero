@@ -95,4 +95,18 @@ public class ApiTests : IAsyncLifetime
         foreach (var bad in new[] { "..%2Fdocs%2Fsecret.mp3", "missing.mp3", ".hidden.mp3", "My%20Song.json" })
             Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync($"/api/songs/audio/{bad}")).StatusCode);
     }
+
+    [Fact]
+    public async Task Saves_an_imported_song_and_lists_it()
+    {
+        var song = """{"id":"my_Song-1","title":"Mine","genre":"Rock","bpm":90,"notes":[{"time":0,"pad":"kick"}]}""";
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.PutAsync("/api/songs/my_Song-1", new StringContent(song))).StatusCode);
+        Assert.Equal(song, File.ReadAllText(Path.Combine(_data, "songs", "my_Song-1.json")));
+        Assert.Contains("\"Mine\"", await _http.GetStringAsync("/api/songs"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsync("/api/songs/my_Song-1", new StringContent("{nope"))).StatusCode);
+        Assert.Equal(song, File.ReadAllText(Path.Combine(_data, "songs", "my_Song-1.json"))); // a bad upload leaves the old file
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsync("/api/songs/a.b", new StringContent(song))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsync("/api/songs/..%2Fdocs%2Fpadmap", new StringContent(song))).StatusCode);
+    }
 }

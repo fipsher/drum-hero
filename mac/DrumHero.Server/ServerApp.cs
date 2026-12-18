@@ -70,6 +70,23 @@ public static class ServerApp
         });
 
         app.MapGet("/api/songs", (Store store) => Results.Text($"[{string.Join(",", store.Songs())}]", "application/json"));
+        app.MapPut("/api/songs/{id}", async (string id, HttpRequest request, Store store) =>
+        {
+            if (!Store.IsValidSongId(id)) return Results.BadRequest();
+            if (request.ContentLength > Store.MaxSongBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            using var reader = new StreamReader(request.Body);
+            var json = await reader.ReadToEndAsync(request.HttpContext.RequestAborted);
+            if (json.Length > Store.MaxSongBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            try
+            {
+                store.WriteSong(id, json); // the UI checked the chart's shape; the backend keeps no game logic
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest("Body is not valid JSON");
+            }
+            return Results.NoContent();
+        });
         app.MapGet("/api/songs/audio/{file}", (string file, Store store) =>
             store.AudioPath(file) is { } path
                 ? Results.File(path, Store.AudioTypes[Path.GetExtension(path).ToLowerInvariant()], enableRangeProcessing: true)

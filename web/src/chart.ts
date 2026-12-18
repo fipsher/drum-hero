@@ -154,6 +154,20 @@ export function parseChart(x: unknown): Chart | undefined {
 }
 
 /** Adds valid charts from the Mac, skipping broken ones and ids already taken. */
+/** A song file the player picked: the chart, or why it can't be imported. */
+export function readSongFile(text: string, isBuiltIn: (id: string) => boolean): Chart | string {
+  let x: unknown
+  try {
+    x = JSON.parse(text)
+  } catch {
+    return 'This file is not JSON. Check it for a missing comma or bracket.'
+  }
+  const c = parseChart(x)
+  if (!c) return 'This is not a Drum Hero song: it needs id, title, genre, bpm and notes (see protocol.md).'
+  if (isBuiltIn(c.id)) return `"${c.id}" is the id of a built-in song. Change the id in the file.`
+  return c
+}
+
 export function addSongs(raw: unknown[]) {
   for (const c of raw.map(parseChart))
     if (c && !LIBRARY.some((s) => s.id === c.id) && !GROOVES.some((g) => g.id === c.id)) LIBRARY.push(c)

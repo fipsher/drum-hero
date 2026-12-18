@@ -1,7 +1,9 @@
 // Songs library: one list, genre filter, tap a song to see its pads and play it.
 
 import { loadTrack, unlockAudio } from '../audio'
-import { LIBRARY, PAD_COLOR, PAD_NAME, chartLength, type Chart, type Pad } from '../chart'
+import { hasBackend, saveJson } from '../api'
+import { DEMO_SONGS, GROOVES, LIBRARY, PAD_COLOR, PAD_NAME, chartLength, readSongFile, type Chart, type Pad } from '../chart'
+import { ROCK_SONGS } from '../rock'
 import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
 import { stars, starText } from '../difficulty'
@@ -12,6 +14,8 @@ const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round(ms /
 const padsOf = (c: Chart) => [...new Set(c.notes.map((n) => n.pad))] as Pad[]
 
 const songs = LIBRARY
+const BUILT_IN = new Set([...DEMO_SONGS, ...GROOVES, ...ROCK_SONGS.map(([c]) => c)].map((c) => c.id))
+const MAX_FILE = 4 << 20 // the Mac refuses bigger songs too
 
 export function songsScreen(root: HTMLElement) {
   let genre = 'All'
@@ -23,7 +27,12 @@ export function songsScreen(root: HTMLElement) {
     <div class="screen songs">
       <header class="songs-head">
         <h1>Songs</h1>
-        <span class="chip" role="status" id="kit"></span>
+        <div class="songs-actions">
+          <button class="chip chip-btn" data-act="import">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg>Import</button>
+          <span class="chip" role="status" id="kit"></span>
+        </div>
+        <input type="file" accept=".json,application/json" id="import-file" hidden>
       </header>
       <label class="search">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
@@ -80,11 +89,39 @@ export function songsScreen(root: HTMLElement) {
       </button>${details}</li>`
   }
 
+  // Import: a song .json from this device → checked → saved on the Mac → shown, opened.
+  const fileInput = root.querySelector<HTMLInputElement>('#import-file')!
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0]
+    fileInput.value = '' // picking the same file again must fire change again
+    if (!file) return
+    if (file.size > MAX_FILE) return alert('This file is too big for a song (over 4 MB).')
+    const chart = readSongFile(await file.text(), (id) => BUILT_IN.has(id))
+    if (typeof chart === 'string') return alert(chart)
+    const i = songs.findIndex((s) => s.id === chart.id)
+    if (i >= 0 && !confirm(`Replace "${songs[i].title}" with the song in this file?`)) return
+    const saved = await saveJson(`songs/${encodeURIComponent(chart.id)}`, chart)
+    if (i >= 0) songs[i] = chart
+    else songs.push(chart)
+    genre = 'All'
+    level = 0
+    query = ''
+    root.querySelector<HTMLInputElement>('input[type="search"]')!.value = ''
+    open = chart.id
+    render()
+    root.querySelector(`[data-song="${CSS.escape(chart.id)}"]`)?.scrollIntoView({ block: 'center' })
+    if (!saved)
+      alert(hasBackend()
+        ? `The Mac couldn't save "${chart.title}". It's in the list for this visit only; try Import again.`
+        : `"${chart.title}" is in the list for this visit only: the Mac isn't connected, so it can't be saved. Open the game from the Mac to keep it.`)
+  })
+
   // Listen on the screen, not root: root outlives this screen.
   root.querySelector('.songs')!.addEventListener('click', (e) => {
     const el = e.target as HTMLElement
     const g = el.closest<HTMLElement>('[data-genre]')
     const lv = el.closest<HTMLElement>('[data-level]')
+    if (el.closest('[data-act="import"]')) return fileInput.click()
     const row = el.closest<HTMLElement>('[data-song]')
     if (el.closest('[data-play]')) unlockAudio() // inside the tap, or iOS keeps audio (and the song clock) off
     else if (g) (genre = g.dataset.genre!), render()

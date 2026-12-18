@@ -8,6 +8,7 @@ namespace DrumHero.Server;
 public sealed partial class Store
 {
     public const int MaxBytes = 1 << 20;
+    public const int MaxSongBytes = 4 << 20; // a long song is a few thousand notes
     readonly string _docs;
     readonly string _songs;
     readonly Lock _write = new();
@@ -68,6 +69,23 @@ public sealed partial class Store
         Changed?.Invoke(name);
     }
 
+    /// Song ids as the UI accepts them (`[\w-]{1,60}`): a bare file name, never a path.
+    public static bool IsValidSongId(string id) => SongIdRegex().IsMatch(id);
+
+    /// Saves an imported song as `songs/<id>.json` (replacing one with that id), atomically, after checking it is JSON.
+    public void WriteSong(string id, string json)
+    {
+        if (!IsValidSongId(id)) throw new ArgumentException($"Bad song id: {id}", nameof(id));
+        using (JsonDocument.Parse(json)) { } // throws JsonException on bad input
+        var path = Path.Combine(_songs, id + ".json");
+        lock (_write)
+        {
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, path, overwrite: true);
+        }
+    }
+
     /// Every song file that parses as JSON, as raw JSON text. The UI validates the chart shape.
     public IEnumerable<string> Songs()
     {
@@ -87,6 +105,9 @@ public sealed partial class Store
             yield return json;
         }
     }
+
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,60}$")]
+    private static partial Regex SongIdRegex();
 
     [GeneratedRegex("^[a-z0-9-]{1,40}$")]
     private static partial Regex NameRegex();

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
@@ -14,7 +15,7 @@ using QRCoder;
 
 namespace DrumHero.Mac;
 
-/// A normal Dock app with one small status window (a menu-bar icon got lost among the others).
+/// A normal Dock app whose window is the game itself (the same web UI the phone opens), with a slim status strip on top.
 /// Closing the window quits the app, which also stops the backend.
 sealed class StatusApp(string phoneUrl, string songsDir, Func<string?> kitName, Func<int> phones) : Application
 {
@@ -42,9 +43,10 @@ sealed class StatusWindow : Window
     public StatusWindow(string phoneUrl, string songsDir, Func<string?> kitName, Func<int> phones, Action<int> quit)
     {
         Title = "Drum Hero";
-        Width = 400;
-        SizeToContent = SizeToContent.Height;
-        CanResize = false;
+        Width = 1100;
+        Height = 820;
+        MinWidth = 420;
+        MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush.Parse("#0E0F13");
 
@@ -54,53 +56,70 @@ sealed class StatusWindow : Window
         {
             var kit = kitName();
             kitDot.Fill = kit is null ? Warn : Ok;
-            kitText.Text = kit is null ? "Kit: not found. Plug it in by USB." : $"Kit: {kit}";
-            var n = phones();
-            phoneDot.Fill = n > 0 ? Ok : Warn;
-            phoneText.Text = n switch { 0 => "Phone: not connected", 1 => "Phone: connected", _ => $"Phones: {n} connected" };
+            kitText.Text = kit is null ? "Kit: not found, plug it in by USB" : $"Kit: {kit}";
+            var n = phones() - 1; // this window's game page is one of the clients
+            phoneDot.Fill = n > 0 ? Ok : Muted;
+            phoneText.Text = n switch { <= 0 => "Phone: not connected", 1 => "Phone: connected", _ => $"Phones: {n}" };
         }
         ShowStatus();
         // Kit and phones come and go (USB, screen lock, Wi-Fi); once a second is plenty for a status line.
         new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => ShowStatus()).Start();
 
+        // The game page this Mac serves, on localhost: the same build and data the phone gets.
+        var gameUrl = new UriBuilder(phoneUrl) { Host = "localhost" }.Uri;
+        var web = new NativeWebView { Source = gameUrl };
+        web.NewWindowRequested += (_, e) =>
+        {
+            // Links that want a new window (YouTube's own buttons) open in the real browser, not inside the game.
+            e.Handled = true;
+            if (e.Request is { Scheme: "http" or "https" } url) Process.Start("open", url.ToString());
+        };
+
         var copy = new Button { Content = "Copy address" };
         copy.Click += async (_, _) => await Clipboard!.SetTextAsync(phoneUrl);
         var open = new Button { Content = "Open in browser" };
-        open.Click += (_, _) => Process.Start("open", new UriBuilder(phoneUrl) { Host = "localhost" }.Uri.ToString());
-        var songs = new Button { Content = "Open songs folder" };
-        songs.Click += (_, _) => Process.Start("open", songsDir);
-        var quitButton = new Button { Content = "Quit" };
-        quitButton.Click += (_, _) => quit(0);
-
-        Content = new StackPanel
+        open.Click += (_, _) => Process.Start("open", gameUrl.ToString());
+        var phoneButton = new Button
         {
-            Margin = new Thickness(24),
-            Spacing = 14,
-            Children =
+            Content = "Phone link",
+            Flyout = new Flyout
             {
-                new TextBlock { Text = "Drum Hero", FontSize = 24, FontWeight = FontWeight.Bold },
-                kitRow,
-                phoneRow,
-                new TextBlock { Text = "Open on your phone (same Wi-Fi):", Foreground = Muted, Margin = new Thickness(0, 6, 0, 0) },
-                new SelectableTextBlock { Text = phoneUrl, FontSize = 16, FontWeight = FontWeight.SemiBold },
-                new Image { Source = QrCode(phoneUrl), Width = 168, Height = 168, HorizontalAlignment = HorizontalAlignment.Left },
-                new TextBlock { Text = "Scan with the iPhone camera.", Foreground = Muted, FontSize = 12 },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0), Children = { copy, open, quitButton } },
-                new TextBlock
+                Content = new StackPanel
                 {
-                    Text = "Add a song: put its .mid (and .mp3 or .m4a with the same name) in the songs folder, then refresh the page.",
-                    Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                    Spacing = 10, Width = 260,
+                    Children =
+                    {
+                        new TextBlock { Text = "Open on your phone (same Wi-Fi):", Foreground = Muted },
+                        new SelectableTextBlock { Text = phoneUrl, FontSize = 15, FontWeight = FontWeight.SemiBold },
+                        new Image { Source = QrCode(phoneUrl), Width = 168, Height = 168, HorizontalAlignment = HorizontalAlignment.Left },
+                        new TextBlock { Text = "Scan with the iPhone camera.", Foreground = Muted, FontSize = 12 },
+                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { copy, open } },
+                    },
                 },
-                songs,
             },
         };
+
+        var songs = new Button { Content = "Songs folder" };
+        songs.Click += (_, _) => Process.Start("open", songsDir);
+
+        var strip = new DockPanel
+        {
+            Margin = new Thickness(12, 8),
+            Children =
+            {
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, [DockPanel.DockProperty] = Dock.Right, Children = { songs, phoneButton } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 20, VerticalAlignment = VerticalAlignment.Center, Children = { kitRow, phoneRow } },
+            },
+        };
+        DockPanel.SetDock(strip, Dock.Top);
+        Content = new DockPanel { Children = { strip, web } };
     }
 
     static (Control row, Ellipse dot, TextBlock text) StatusRow()
     {
-        var dot = new Ellipse { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
-        var text = new TextBlock { FontSize = 15, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-        return (new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { dot, text } }, dot, text);
+        var dot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
+        var text = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        return (new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { dot, text } }, dot, text);
     }
 
     static Bitmap QrCode(string text)

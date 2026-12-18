@@ -62,7 +62,7 @@ Roland TD-1KPX --USB MIDI--> Mac app --localhost--> backend --WebSocket (LAN)-->
 - MIDI: `Melanchall.DryWetMidi` (wraps CoreMIDI on macOS). Stamp each event with a monotonic clock (`Stopwatch.GetTimestamp()`) in the MIDI callback.
 - Backend: ASP.NET Core (Kestrel) — WebSocket endpoint, static files for the web build, small REST API for storage. Storage = JSON/audio files in a data folder.
 - The Mac app and the backend are **separate projects but run in one process**: the Mac app hosts the backend. Logic stays out of the backend project so it could be split into its own process later if ever needed.
-- Mac app UI: **Avalonia, a normal Dock app with one small status window** (no menu-bar icon: it gets lost among the others): kit and phone status, the phone URL with a QR code, Copy address, Open in browser, Quit. Closing the window quits.
+- Mac app UI: **Avalonia, a normal Dock app whose window is the game**: a `NativeWebView` (system WebKit) shows the same web UI the phone opens, from the Mac's own server. A slim strip on top has kit and phone status, Songs folder and Phone link (URL, QR code, Copy address, Open in browser). No menu-bar icon (it gets lost among the others). Closing the window quits.
 - Tests: xUnit.
 
 **Web UI: TypeScript + Vite + Canvas, no framework.**

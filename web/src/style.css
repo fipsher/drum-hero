@@ -309,3 +309,6 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 #music-row .stepper output { min-width: 72px; }
 #music-row .stepper { gap: 2px; }
 .sheet-wrap .sheet { max-height: 100%; overflow-y: auto; }
+
+.songs-actions { display: flex; align-items: center; gap: 8px; }
+.chip-btn { border: 0; background: var(--surface); color: var(--text); cursor: pointer; }
