@@ -109,7 +109,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     const t = clock.at()
     video?.follow(clock.running ? (t - musicStartMs(chart)) / 1000 : null, clock.rate)
     if (!clock.running) return
-    if (loop && t >= loop[1]) return clock.startFrom(loop[0])
+    if (loop && t >= loop[1]) return clock.startFrom(loop[0] - barMsOf(hist.now)) // one bar of count-in every pass
     if (!loop && t > chartLength(hist.now) + 1500) return stop()
     clock.tickMetronome(t, loop ? loop[1] : Infinity, metronomeOn())
     sheet?.draw(t + visualMs(), hist.now.notes, NONE)
