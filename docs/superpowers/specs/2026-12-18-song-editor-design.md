@@ -77,7 +77,7 @@ sheets/<id>/page-1.png …  the sheet images as given
 sheets/<id>/lines.json    [{ "page": 1, "x": 0, "y": 412, "w": 1920, "h": 105, "firstBar": 17, "lastBar": 20 }, …]
 ```
 
-`firstBar` / `lastBar` use the song's bar numbers (count-in bar included), so the editor finds the line for a bar directly.
+`firstBar` / `lastBar` are the sheet's own bar numbers, which are the song's (bar 1 = the first bar after the count-in), so the editor finds the line for a bar directly.
 
 New backend calls (storage only, like the song audio endpoint):
 

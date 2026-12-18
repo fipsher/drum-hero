@@ -3,6 +3,8 @@
 
   drumsheet.py build <sheet.json> <song.json>      grid transcription -> chart (protocol.md "Song file")
   drumsheet.py sync  <song.json> [--no-warp]       find youtube.startMs (and follow the record's tempo) from the audio
+  drumsheet.py pages <id> <image>... [--data DIR]  save the sheet pages for the editor: DIR/sheets/<id>/page-N.png
+  drumsheet.py lines <id> [--data DIR]             check DIR/sheets/<id>/lines.json against the pages
   drumsheet.py selftest
 
 Stdlib only; sync needs yt-dlp and ffmpeg on PATH.
@@ -13,6 +15,13 @@ PADS = {"kick", "snare", "hh", "t1", "t2", "t3", "crash", "ride"}
 LEAD_IN_BARS = 1  # web/src/chart.ts: the first bar stays empty for the count-in
 FRAME_MS = 10
 SR = 11025
+
+# Articulation letters in a transcription row (x = plain hit). Same names and per-pad rules as the game (web/src/chart.ts ARTS).
+ART_LETTERS = {"o": "open", "h": "half", "p": "foot", "a": "accent", "g": "ghost", "r": "rim", "c": "xstick",
+               "f": "flam", "b": "bell", "k": "choke"}
+ARTS = {"hh": {"open", "half", "foot", "accent"}, "snare": {"ghost", "accent", "rim", "xstick", "flam"},
+        "ride": {"bell", "accent"}, "crash": {"choke", "accent"}, "kick": {"accent"}, "t1": {"accent"}, "t2": {"accent"},
+        "t3": {"accent"}}
 
 
 # ---------- build ----------
@@ -44,8 +53,13 @@ def build(sheet):
                 sys.exit(f"bar {b + 1}: unknown pad {pad!r} (use {sorted(PADS)})")
             row = row.replace(" ", "").replace("|", "")
             for i, ch in enumerate(row):
+                note = {"time": round(t0 + i * bar_ms / len(row)), "pad": pad}
                 if ch in "xX":
-                    notes.append({"time": round(t0 + i * bar_ms / len(row)), "pad": pad})
+                    notes.append(note)
+                elif ch in ART_LETTERS:
+                    if ART_LETTERS[ch] not in ARTS[pad]:
+                        sys.exit(f"bar {b + 1}: {pad} can't be {ART_LETTERS[ch]} ({ch!r}); use x or one of {sorted(ARTS[pad])}")
+                    notes.append({**note, "art": ART_LETTERS[ch]})
         t0 += bar_ms
     seen, uniq = set(), []
     for n in sorted(notes, key=lambda n: n["time"]):
@@ -204,6 +218,49 @@ def sync(path, do_warp=True):
     print(f"wrote {path}: youtube.startMs {chart['youtube']['startMs']}, bpm {chart['bpm']}")
 
 
+# ---------- sheet pages for the editor ----------
+
+def save_pages(sheet_id, images, data):
+    """Copies the sheet images to data/sheets/<id>/page-N.png (macOS sips converts any image to PNG)."""
+    out = os.path.join(data, "sheets", sheet_id)
+    os.makedirs(out, exist_ok=True)
+    for n, img in enumerate(images, 1):
+        dst = os.path.join(out, f"page-{n}.png")
+        subprocess.run(["sips", "-s", "format", "png", img, "--out", dst], check=True, capture_output=True)
+        print(f"wrote {dst}")
+
+
+def check_lines(lines, pages):
+    """Problems in a lines.json list (empty = fine): fields, pages that exist, bars in order with none missing."""
+    if not lines:
+        return ["lines.json is empty"]
+    problems, want = [], None
+    for i, l in enumerate(lines):
+        if not all(isinstance(l.get(k), int) for k in ("page", "x", "y", "w", "h", "firstBar", "lastBar")):
+            problems.append(f"line {i + 1}: page, x, y, w, h, firstBar, lastBar must all be whole numbers")
+            continue
+        if l["page"] not in pages:
+            problems.append(f"line {i + 1}: there is no page-{l['page']}.png")
+        if l["w"] < 1 or l["h"] < 1 or l["firstBar"] > l["lastBar"]:
+            problems.append(f"line {i + 1}: empty box or firstBar after lastBar")
+        if want is not None and l["firstBar"] != want:
+            problems.append(f"line {i + 1}: starts at bar {l['firstBar']}, expected {want}")
+        want = l["lastBar"] + 1
+    return problems
+
+
+def lines_cmd(sheet_id, data):
+    d = os.path.join(data, "sheets", sheet_id)
+    lines = json.load(open(os.path.join(d, "lines.json")))
+    pages = {int(m[1]) for f in os.listdir(d) if (m := re.fullmatch(r"page-(\d+)\.png", f))}
+    problems = check_lines(lines, pages)
+    for p in problems:
+        print(p)
+    if problems:
+        sys.exit(1)
+    print(f"lines.json ok: {len(lines)} lines, bars {lines[0]['firstBar']}–{lines[-1]['lastBar']}, pages {sorted(pages)}")
+
+
 # ---------- selftest ----------
 
 def selftest():
@@ -216,6 +273,26 @@ def selftest():
     assert {"time": 2000, "pad": "kick"} in ch["notes"]
     assert sum(n["pad"] == "snare" for n in ch["notes"]) == 6 + 12
     assert ch["notes"][-1]["time"] == 10000
+    # articulation letters: o open, h half, p foot, a accent, g ghost, r rim, c cross-stick, f flam, b bell, k choke
+    art = build({"id": "a", "title": "A", "genre": "Test", "bpm": 120,
+                 "bars": [{"hh": "xoxh", "snare": "..g.", "ride": "b...", "kick": "a..."}]})
+    assert {"time": 2000, "pad": "hh"} in art["notes"], art["notes"]
+    assert {"time": 2500, "pad": "hh", "art": "open"} in art["notes"]
+    assert {"time": 3500, "pad": "hh", "art": "half"} in art["notes"]
+    assert {"time": 3000, "pad": "snare", "art": "ghost"} in art["notes"]
+    assert {"time": 2000, "pad": "ride", "art": "bell"} in art["notes"]
+    assert {"time": 2000, "pad": "kick", "art": "accent"} in art["notes"]
+    try:
+        build({"id": "b", "title": "B", "genre": "Test", "bpm": 120, "bars": [{"kick": "o..."}]})
+        raise AssertionError("a kick can't be open")
+    except SystemExit:
+        pass
+    # lines.json check
+    assert not check_lines([{"page": 1, "x": 0, "y": 10, "w": 100, "h": 20, "firstBar": 1, "lastBar": 4},
+                            {"page": 1, "x": 0, "y": 40, "w": 100, "h": 20, "firstBar": 5, "lastBar": 8}], {1})
+    assert check_lines([{"page": 2, "x": 0, "y": 10, "w": 100, "h": 20, "firstBar": 1, "lastBar": 4}], {1})  # no page 2
+    assert check_lines([{"page": 1, "x": 0, "y": 10, "w": 100, "h": 20, "firstBar": 1, "lastBar": 4},
+                        {"page": 1, "x": 0, "y": 40, "w": 100, "h": 20, "firstBar": 6, "lastBar": 8}], {1})  # bar 5 missing
     # a fake record: drums 3.21 s into the video, played 1% slower than the sheet
     k, c = 1.01, 3210 - 1.01 * 2000
     nf = int((k * 10000 + c) / FRAME_MS) + 500
@@ -230,12 +307,20 @@ def selftest():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    data = "data"
+    if "--data" in a:
+        i = a.index("--data")
+        data, a = a[i + 1], a[:i] + a[i + 2:]
     if a[:1] == ["build"] and len(a) == 3:
         out = build(json.load(open(a[1])))
         json.dump(out, open(a[2], "w"), indent=1)
         print(f"wrote {a[2]}: {len(out['notes'])} notes, ends {out['notes'][-1]['time'] / 1000:.1f} s")
     elif a[:1] == ["sync"] and len(a) in (2, 3):
         sync(a[1], "--no-warp" not in a)
+    elif a[:1] == ["pages"] and len(a) >= 3:
+        save_pages(a[1], a[2:], data)
+    elif a[:1] == ["lines"] and len(a) == 2:
+        lines_cmd(a[1], data)
     elif a == ["selftest"]:
         selftest()
     else:
