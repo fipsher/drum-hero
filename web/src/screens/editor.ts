@@ -11,6 +11,7 @@ import { canEdit } from '../editable'
 import type { SheetView } from '../sheet'
 import { metronomeOn, musicStartMs, visualMs } from '../stage'
 import { VideoMusic } from '../youtube'
+import { SheetStrip } from '../sheetstrip'
 
 const PADS = Object.keys(PAD_NAME) as Pad[]
 const ART_NAME: Record<Art, string> = {
@@ -40,6 +41,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
         <button class="icon-btn" data-act="redo" aria-label="Redo" title="Redo (⇧⌘Z)">${icon('<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
         <button class="btn btn-primary" data-act="save">Save</button>
       </header>
+      <section class="editor-strip" aria-label="Original sheet"></section>
       <div class="highway"></div>
       <div class="editor-video"></div>
       <div class="editor-tools">
@@ -70,6 +72,8 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   const clock = new SongClock(chart.bpm)
   const yt = chart.audio ? undefined : chart.youtube
   const video = yt ? new VideoMusic($('.editor-video'), yt.id) : undefined
+  const strip = new SheetStrip($('.editor-strip'), chart.id)
+  void strip.load().then(() => !gone && strip.follow(current))
   if (chart.audio) void loadTrack(chart.audio).then((b) => !gone && clock.setTrack(b, musicStartMs(chart)))
   let loop: [number, number] | undefined // chart ms: loop start, loop end
   const NONE: never[] = [] // no judgments in the editor; one array, so the sheet doesn't recolour every frame
@@ -157,6 +161,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     $('[data-act="flag-next"]').hidden = !flagged.length
     $('[data-act="flag-next"]').textContent = `Next flag · ${flagged.length}`
     $('[data-act="unflag"]').hidden = !flagged.includes(current)
+    strip.follow(current)
   }
 
   function showPop() {
@@ -276,7 +281,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     if (n) apply(setArt(hist.now, n.time, n.pad, ART_KEY[k] ?? undefined))
   }
   addEventListener('keydown', onKey)
-  const onResize = () => (sheet?.refresh(), showPop())
+  const onResize = () => (sheet?.refresh(), strip.layout(), showPop())
   addEventListener('resize', onResize)
 
   showStatus()
@@ -290,5 +295,6 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     removeEventListener('keydown', onKey)
     removeEventListener('resize', onResize)
     sheet?.destroy()
+    strip.destroy()
   }
 }

@@ -30,3 +30,14 @@ export async function saveJson(path: string, body: unknown) {
     return false
   }
 }
+
+/** PUT of raw bytes (an image); true if the Mac saved it. */
+export async function putBlob(path: string, body: Blob) {
+  if (!hasBackend()) return false
+  try {
+    const res = await fetch(`./api/${path}`, { method: 'PUT', headers: { 'content-type': body.type || 'application/octet-stream' }, body })
+    return res.ok
+  } catch {
+    return false
+  }
+}

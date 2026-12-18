@@ -392,6 +392,17 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 .pop-row button { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--surface-2); font-size: 13px; cursor: pointer; }
 .pop-row button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .editor-pop[hidden] { display: none; }
+.editor-strip { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.strip-bar { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; }
+.strip-bar span { flex: 1; }
+.strip-bar .btn { min-height: 36px; }
+.strip-add[hidden] { display: none; }
+.strip-view { position: relative; overflow: hidden; border-radius: 10px; background: #fff; touch-action: none; cursor: grab; }
+.strip-view[hidden] { display: none; }
+.strip-pages { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.strip-pages img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.strip-empty { margin: 0; padding: 16px; color: #555; }
+.strip-empty[hidden] { display: none; }
 
 .editor-video:empty { display: none; }
 .editor-video { position: absolute; right: 16px; bottom: 70px; width: 200px; height: 200px; z-index: 4; border-radius: 8px; overflow: hidden; }

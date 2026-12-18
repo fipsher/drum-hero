@@ -13,7 +13,7 @@ Fix a song that is wrong (a missing kick, a snare in the wrong place, a fill rea
 
 Top to bottom:
 
-1. **Header:** back, title, "Bars 17–20 · 3 changes", Undo, Details, Save.
+1. **Header:** back, title, "Bar 17 · 3 changes", Undo, Redo, Save.
 2. **Original sheet strip:** the source sheet image, cropped to the line that holds the bars being edited, so the two are read bar against bar. Drag to pan, pinch / ⌘-scroll to zoom, collapse with Hide. Songs with no saved sheet show **Add sheet image** (pick image files; they are saved with the song) and the strip then pans freely without following.
 3. **Your song:** the notation, one line of 4 bars, current bars tinted. Wider screens may fit more bars per line, like the Sheet view.
 4. **Toolbar:** previous / next line, Play from here, Loop bar, Record bar, Grid (1/8, 1/16, triplet).
