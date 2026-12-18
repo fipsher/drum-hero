@@ -362,6 +362,9 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 }
 .sheet-page .hit, .sheet-page .hit * { fill: #1e9e5a; stroke: #1e9e5a; }
 .sheet-page .miss, .sheet-page .miss * { fill: #d64545; stroke: #d64545; }
+.sheet-page .selected, .sheet-page .selected * { fill: #d48a00; stroke: #d48a00; }
+.sheet-hover { position: absolute; left: -6px; top: -5px; width: 12px; height: 10px; border-radius: 50%; background: rgba(245, 166, 35, 0.5); pointer-events: none; }
+.sheet-hover span { position: absolute; left: 16px; top: -9px; font-size: 11px; font-weight: 600; color: #7a4b00; white-space: nowrap; }
 .sheet-mode .badge { z-index: 3; }
 
 .segmented { display: flex; gap: 2px; padding: 2px; border-radius: 12px; background: var(--surface-2); }
