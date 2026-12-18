@@ -4,7 +4,8 @@
 import { saveJson } from '../api'
 import { audio, loadTrack, unlockAudio } from '../audio'
 import { ARTS, LIBRARY, PAD_NAME, barAt, barMsOf, barStart, beatMs, chartLength, totalBars, type Art, type Chart, type Pad } from '../chart'
-import { History, addNote, movePad, noteAt, removeNote, setArt, type Grid } from '../edit'
+import { flagsOf, unflagBars } from '../flags'
+import { History, addNote, changedBars, movePad, noteAt, removeNote, setArt, type Grid } from '../edit'
 import { SongClock } from '../clock'
 import { canEdit } from '../editable'
 import type { SheetView } from '../sheet'
@@ -46,6 +47,8 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
         <button class="btn" data-act="play" title="Play from here (Space)"></button>
         <button class="btn" data-act="loop" title="Loop this bar (L)"></button>
         <button class="icon-btn" data-act="next" aria-label="Next bar" title="Next bar (→)">${icon('<path d="M9 6l6 6-6 6"/>')}</button>
+        <button class="btn" data-act="flag-next" hidden></button>
+        <button class="btn btn-quiet" data-act="unflag" hidden>Unflag bar</button>
         <div class="segmented" role="group" aria-label="Grid">${GRIDS.map(([g, name]) => `<button data-grid="${g}">${name}</button>`).join('')}</div>
         <span class="editor-hint">Click to add · double-click to remove · click a note for pad and articulation</span>
       </div>
@@ -150,6 +153,10 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     const paint = brush === undefined ? '' : ` · Painting ${brush ? ART_NAME[brush].toLowerCase() : 'plain'} (Esc stops)`
     $('#status').textContent = `Bar ${current} · ${edits}${paint}`
     screen.querySelectorAll<HTMLElement>('[data-grid]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.grid) === grid)))
+    const flagged = flagsOf(chart.id)
+    $('[data-act="flag-next"]').hidden = !flagged.length
+    $('[data-act="flag-next"]').textContent = `Next flag · ${flagged.length}`
+    $('[data-act="unflag"]').hidden = !flagged.includes(current)
   }
 
   function showPop() {
@@ -179,8 +186,10 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     showStatus()
   }
 
-  /** Task 10 clears flags here. */
-  function onSaved(_before: Chart, _after: Chart) {}
+  /** A flagged bar that was changed is fixed: its flag goes. */
+  function onSaved(before: Chart, after: Chart) {
+    unflagBars(chart.id, changedBars(before, after))
+  }
 
   const sheetArea = $('.highway')
   sheetArea.addEventListener('pointermove', (e) => {
@@ -225,6 +234,14 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     if (act === 'loop') return clock.running && loop ? stop() : play(current, true)
     if (act === 'prev') return goTo(current - 1)
     if (act === 'next') return goTo(current + 1)
+    if (act === 'flag-next') {
+      const flagged = flagsOf(chart.id)
+      return goTo(flagged.find((b) => b > current) ?? flagged[0])
+    }
+    if (act === 'unflag') {
+      unflagBars(chart.id, [current])
+      return showStatus()
+    }
     if (act === 'delete' && n) (selected = undefined), apply(removeNote(hist.now, n.time, n.pad))
     else if (act === 'undo') hist.undo() && redraw()
     else if (act === 'redo') hist.redo() && redraw()

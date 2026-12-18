@@ -4,6 +4,7 @@ import { loadTrack, unlockAudio } from '../audio'
 import { hasBackend, saveJson } from '../api'
 import { LIBRARY, PAD_COLOR, PAD_NAME, chartLength, readSongFile, type Chart, type Pad } from '../chart'
 import { canEdit, isBuiltIn } from '../editable'
+import { flagsOf } from '../flags'
 import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
 import { stars, starText } from '../difficulty'
@@ -78,7 +79,7 @@ export function songsScreen(root: HTMLElement) {
             .join('')}</div>
           <a class="btn btn-primary" href="#/play/${encodeURIComponent(s.id)}" data-play>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>Play</a>
-          ${canEdit(s) ? `<a class="btn" href="#/edit/${encodeURIComponent(s.id)}/1">Edit</a>` : ''}
+          ${canEdit(s) ? `<a class="btn" href="#/edit/${encodeURIComponent(s.id)}/${flagsOf(s.id)[0] ?? 1}">Edit${flagsOf(s.id).length ? ` · ${flagsOf(s.id).length} flagged` : ''}</a>` : ''}
         </div>`
       : ''
     return `<li class="song${isOpen ? ' open' : ''}">

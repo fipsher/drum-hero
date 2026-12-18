@@ -1,6 +1,9 @@
 // Play: a whole song. Highway on a canvas, HUD and menus in DOM. Ends on the Results screen.
 
+import { hasBackend } from '../api'
 import { audio, loadTrack, unlockAudio } from '../audio'
+import { canEdit, isBuiltIn } from '../editable'
+import { flagBar } from '../flags'
 import { barAt, chartLength, playStartMs, totalBars, type Chart, type Pad } from '../chart'
 import { SongClock, stepTempo } from '../clock'
 import { Judge } from '../judge'
@@ -85,6 +88,10 @@ export function playScreen(root: HTMLElement, chart: Chart) {
             <button class="btn" data-act="restart">Restart</button>
             <button class="btn" data-act="end">End song</button>
           </div>
+          <div class="btn-row" id="fix-row">
+            <button class="btn" data-act="flag">Flag this bar</button>
+            <a class="btn" id="edit-here" href="#">Edit here</a>
+          </div>
           <a class="btn btn-quiet" href="#/songs">Quit to songs</a>
         </div>
       </div>
@@ -146,6 +153,11 @@ export function playScreen(root: HTMLElement, chart: Chart) {
     $('[data-act="primary"]').textContent = s === 'ready' ? 'Start' : 'Resume'
     $<HTMLButtonElement>('[data-act="primary"]').disabled = loading
     for (const sel of ['#practice', '.btn-row']) $(sel).hidden = s !== 'paused'
+    $('[data-act="flag"]').hidden = !hasBackend() || isBuiltIn(chart.id)
+    $('[data-act="flag"]').textContent = 'Flag this bar'
+    $('#edit-here').hidden = !canEdit(chart)
+    $<HTMLAnchorElement>('#edit-here').href = `#/edit/${encodeURIComponent(chart.id)}/${bar}`
+    $('#fix-row').hidden = s !== 'paused' || ($('[data-act="flag"]').hidden && $('#edit-here').hidden)
     $<HTMLAnchorElement>('#practice').href = `#/practice/${encodeURIComponent(chart.id)}/${from}`
     $('#practice-text').textContent = `Loop bars ${from}–${from + SECTION_BARS - 1}, slow down, wait for hits`
     showSettings()
@@ -235,7 +247,11 @@ export function playScreen(root: HTMLElement, chart: Chart) {
     if (act === 'view') highway.cycle(), showSettings()
     else if (act === 'pause' && state === 'playing') setState('paused')
     else if (act === 'restart') video?.unlock(), void unlockAudio().then(start)
-    else if (act === 'end') finish()
+    else if (act === 'flag') {
+      const b = barNow(clock.at())
+      flagBar(chart.id, b)
+      $('[data-act="flag"]').textContent = `Bar ${b} flagged`
+    } else if (act === 'end') finish()
     else if (act === 'sync-video' && video) {
       // The video's current moment = the chart's first note: solve the offset for it.
       setMusicOffsetMs(chart.id, Math.round(chart.notes[0].time - video.time() * 1000 - (chart.youtube?.startMs ?? 0)))

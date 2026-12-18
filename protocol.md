@@ -53,6 +53,7 @@ Docs in use:
 |-----|-------|------------|
 | `padmap` | `{ "36": "kick", "38": "snare", … }` MIDI note → pad. TD-1 defaults on first run; edit the file to remap. | Mac (default), user |
 | `progress` | `{ "best": { "<chart id>": 0.85 }, "last": "<chart id>" }` best clean practice tempo (rate of the chart's BPM), last practised. | UI |
+| `flags` | `{ "<chart id>": [17, 18] }` bars flagged as wrong in Play's pause sheet; the editor opens at the first and clears a bar's flag when that bar is saved changed (or with Unflag bar). | UI |
 | `song-offsets` | `{ "<chart id>": 20 }` ms to move a song's audio against its notes (+ = music later), set in Play's pause sheet. Kept out of the song file so a re-import keeps it. | UI |
 
 ### Song file (`songs/<anything>.json`)

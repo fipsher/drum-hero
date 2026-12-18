@@ -3,6 +3,7 @@
 
 import './style.css'
 import { getJson } from './api'
+import { loadFlags } from './flags'
 import { LIBRARY, addSongs, findChart } from './chart'
 import { ROCK_SONGS } from './rock'
 import { connectKit } from './kit'
@@ -37,4 +38,4 @@ LIBRARY.push(...ROCK_SONGS.map(([c]) => c))
 addEventListener('hashchange', route)
 connectKit()
 // Connected mode: the Mac's songs and progress first (2 s at most). Standalone: nothing to wait for.
-void Promise.all([getJson<unknown[]>('songs').then((s) => Array.isArray(s) && addSongs(s)), syncProgress(), loadSongOffsets()]).finally(route)
+void Promise.all([getJson<unknown[]>('songs').then((s) => Array.isArray(s) && addSongs(s)), syncProgress(), loadSongOffsets(), loadFlags()]).finally(route)
