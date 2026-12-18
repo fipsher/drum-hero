@@ -5,11 +5,11 @@ import { saveJson } from '../api'
 import { audio, loadTrack, unlockAudio } from '../audio'
 import { ARTS, LIBRARY, PAD_NAME, barAt, barMsOf, barStart, beatMs, chartLength, totalBars, type Art, type Chart, type Pad } from '../chart'
 import { flagsOf, unflagBars } from '../flags'
-import { History, addNote, changedBars, movePad, noteAt, removeNote, setArt, type Grid } from '../edit'
+import { History, addNote, changedBars, movePad, noteAt, recordBar, removeNote, setArt, type Grid, type Hit } from '../edit'
 import { SongClock } from '../clock'
 import { canEdit } from '../editable'
 import type { SheetView } from '../sheet'
-import { metronomeOn, musicStartMs, visualMs } from '../stage'
+import { bindPads, metronomeOn, musicStartMs, offsetMs, visualMs } from '../stage'
 import { VideoMusic } from '../youtube'
 import { SheetStrip } from '../sheetstrip'
 
@@ -22,6 +22,7 @@ const ART_KEY: Record<string, Art | null> = {
   n: null, o: 'open', h: 'half', p: 'foot', a: 'accent', g: 'ghost', r: 'rim', x: 'xstick', f: 'flam', b: 'bell', k: 'choke',
 }
 const GRIDS: [Grid, string][] = [[2, '1/8'], [4, '1/16'], [3, 'Triplet']]
+const HINT = 'Click to add · double-click to remove · click a note for pad and articulation'
 const DOUBLE_TAP_MS = 350
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const icon = (path: string) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${path}</svg>`
@@ -48,12 +49,14 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
         <button class="icon-btn" data-act="prev" aria-label="Previous bar" title="Previous bar (←)">${icon('<path d="M15 6l-6 6 6 6"/>')}</button>
         <button class="btn" data-act="play" title="Play from here (Space)"></button>
         <button class="btn" data-act="loop" title="Loop this bar (L)"></button>
+        <button class="btn" data-act="record" title="Record this bar (R)"></button>
         <button class="icon-btn" data-act="next" aria-label="Next bar" title="Next bar (→)">${icon('<path d="M9 6l6 6-6 6"/>')}</button>
         <button class="btn" data-act="flag-next" hidden></button>
         <button class="btn btn-quiet" data-act="unflag" hidden>Unflag bar</button>
         <div class="segmented" role="group" aria-label="Grid">${GRIDS.map(([g, name]) => `<button data-grid="${g}">${name}</button>`).join('')}</div>
-        <span class="editor-hint">Click to add · double-click to remove · click a note for pad and articulation</span>
+        <span class="editor-hint" id="hint">${HINT}</span>
       </div>
+      <div class="editor-pads" hidden>${PADS.map((p) => `<button class="btn" data-pad="${p}">${PAD_NAME[p]}</button>`).join('')}</div>
       <div class="editor-pop" role="dialog" aria-label="Note" hidden></div>
     </div>`
 
@@ -97,6 +100,45 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     showTools()
   }
 
+  /** Record bar: the pass being played, the last full one, passes done. */
+  let rec: { pass: Hit[]; full?: Hit[]; passes: number } | undefined
+  let mac = false
+  const PASSES = 4
+
+  function record() {
+    if (clock.running) stop()
+    rec = { pass: [], passes: 0 }
+    play(current, true)
+    showTools()
+  }
+
+  /** The loop wrapped: the pass that ended is the last full one. True when recording ended. */
+  function endPass() {
+    if (!rec) return false
+    rec.full = rec.pass
+    rec.pass = []
+    rec.passes++
+    if (rec.passes >= PASSES) return finishRecord(), true
+    showTools()
+    return false
+  }
+
+  function finishRecord() {
+    const take = rec?.full
+    rec = undefined
+    stop()
+    if (take) apply(recordBar(hist.now, barStart(hist.now, current), barStart(hist.now, current + 1), take, beat / grid))
+  }
+
+  const unbindPads = bindPads(screen, {
+    onHit: (pad, perf) => {
+      if (rec && clock.running) rec.pass.push({ pad, time: clock.at(perf) - offsetMs() * clock.rate })
+    },
+    active: () => !!rec,
+    onEscape: () => rec && finishRecord(),
+    onMac: (connected) => ((mac = connected), showTools()),
+  })
+
   function goTo(n: number) {
     current = Math.max(1, Math.min(totalBars(hist.now) + 1, n))
     sheet?.scrollToBar(current)
@@ -105,7 +147,12 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
 
   function showTools() {
     $('[data-act="play"]').textContent = clock.running && !loop ? 'Stop' : 'Play from here'
-    $('[data-act="loop"]').textContent = clock.running && loop ? 'Stop loop' : 'Loop bar'
+    $('[data-act="loop"]').textContent = clock.running && loop && !rec ? 'Stop loop' : 'Loop bar'
+    $('[data-act="record"]').textContent = rec ? `Stop · pass ${Math.min(rec.passes + 1, PASSES)} of ${PASSES}` : 'Record bar'
+    $('.editor-pads').hidden = !rec
+    $('#hint').textContent = !rec
+      ? HINT
+      : `${mac ? 'Play the bar on the kit' : 'Tap the pads or use the keys (A S D F J K L Space)'} · Stop keeps the last full pass`
   }
 
   function frame() {
@@ -113,7 +160,10 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     const t = clock.at()
     video?.follow(clock.running ? (t - musicStartMs(chart)) / 1000 : null, clock.rate)
     if (!clock.running) return
-    if (loop && t >= loop[1]) return clock.startFrom(loop[0] - barMsOf(hist.now)) // one bar of count-in every pass
+    if (loop && t >= loop[1]) {
+      if (endPass()) return
+      return clock.startFrom(loop[0] - barMsOf(hist.now)) // one bar of count-in every pass
+    }
     if (!loop && t > chartLength(hist.now) + 1500) return stop()
     clock.tickMetronome(t, loop ? loop[1] : Infinity, metronomeOn())
     sheet?.draw(t + visualMs(), hist.now.notes, NONE)
@@ -244,6 +294,8 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     const art = el.closest<HTMLElement>('[data-art]')?.dataset.art
     if (art !== undefined && n) return apply(setArt(hist.now, n.time, n.pad, (art || undefined) as Art | undefined))
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act
+    if (act === 'record') return rec ? finishRecord() : record()
+    if (rec && (act === 'play' || act === 'loop')) return finishRecord()
     if (act === 'play') return clock.running && !loop ? stop() : play(current, false)
     if (act === 'loop') return clock.running && loop ? stop() : play(current, true)
     if (act === 'prev') return goTo(current - 1)
@@ -269,11 +321,13 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     if (cmd && k === 'z') return e.preventDefault(), (e.shiftKey ? hist.redo() : hist.undo()) && redraw()
     if (cmd && k === 's') return e.preventDefault(), void save()
     if (cmd || e.altKey) return
+    if (rec) return // the keys play pads while recording (bindPads); Esc stops
     if (e.key === 'Escape') return (brush = undefined), select(undefined)
     if (e.key === 'ArrowLeft') return e.preventDefault(), goTo(current - 1)
     if (e.key === 'ArrowRight') return e.preventDefault(), goTo(current + 1)
     if (e.key === ' ') return e.preventDefault(), e.repeat ? undefined : clock.running && !loop ? stop() : play(current, false)
     if (k === 'l' && !e.shiftKey) return e.repeat ? undefined : clock.running && loop ? stop() : play(current, true)
+    if (k === 'r' && !e.shiftKey && !selectedNote()) return e.repeat ? undefined : record()
     const n = selectedNote()
     if (n && (e.key === 'Delete' || e.key === 'Backspace')) return e.preventDefault(), (selected = undefined), apply(removeNote(hist.now, n.time, n.pad))
     if (!(k in ART_KEY)) return
@@ -288,11 +342,13 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   showTools()
   return () => {
     gone = true
+    rec = undefined
     cancelAnimationFrame(raf)
     clock.stopTrack()
     video?.destroy()
     if (!clock.running) void audio().resume()
     removeEventListener('keydown', onKey)
+    unbindPads()
     removeEventListener('resize', onResize)
     sheet?.destroy()
     strip.destroy()

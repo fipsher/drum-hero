@@ -403,6 +403,9 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 .strip-pages img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
 .strip-empty { margin: 0; padding: 16px; color: #555; }
 .strip-empty[hidden] { display: none; }
+.editor-pads { display: flex; gap: 8px; flex-wrap: wrap; flex: none; }
+.editor-pads[hidden] { display: none; }
+.editor-pads .btn { flex: 1; min-width: 72px; min-height: 56px; touch-action: manipulation; }
 
 .editor-video:empty { display: none; }
 .editor-video { position: absolute; right: 16px; bottom: 70px; width: 200px; height: 200px; z-index: 4; border-radius: 8px; overflow: hidden; }

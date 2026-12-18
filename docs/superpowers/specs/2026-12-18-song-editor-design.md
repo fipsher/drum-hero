@@ -45,7 +45,7 @@ Pressing back with unsaved changes asks "Discard changes?".
 ## Play, loop, record
 
 - **Play from here / Loop bar** use the existing song clock, music (audio or YouTube) and metronome. Loop repeats the current bar until stopped.
-- **Record bar:** one bar count-in, then the bar loops; hits from the kit (Mac connected) or on-screen pads replace that bar's notes when you press Stop or after 4 passes, from the last full pass. Hits snap to the current grid at the calibrated offset. Articulations are not recorded (open hh comes in as plain hh); set them afterwards. Undo reverts a recording as one step.
+- **Record bar:** one bar count-in, then the bar loops; hits from the kit (Mac connected), the pad buttons that show while recording or the keyboard pads replace that bar's notes when you press Stop or after 4 passes, from the last full pass. Hits snap to the current grid at the calibrated offset. Articulations are not recorded (open hh comes in as plain hh); set them afterwards. Undo reverts a recording as one step.
 
 ## Song file
 
