@@ -390,3 +390,4 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 .pop-row { display: flex; flex-wrap: wrap; gap: 4px; }
 .pop-row button { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--surface-2); font-size: 13px; cursor: pointer; }
 .pop-row button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.editor-pop[hidden] { display: none; }
