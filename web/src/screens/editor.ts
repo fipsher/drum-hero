@@ -174,16 +174,23 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     pop.style.top = `${r.bottom - box.top + 10}px`
   }
 
+  let saving = false
   async function save() {
-    const before = LIBRARY.find((c) => c.id === chart.id) ?? chart
-    const after: Chart = { ...hist.now, edited: true }
-    if (!(await saveJson(`songs/${encodeURIComponent(after.id)}`, after)))
-      return alert("The Mac couldn't save the song. Check that the Mac app is running, then save again.")
-    const i = LIBRARY.findIndex((c) => c.id === after.id)
-    if (i >= 0) LIBRARY[i] = after
-    hist.markSaved()
-    onSaved(before, after)
-    showStatus()
+    if (saving || !hist.dirty) return
+    saving = true
+    try {
+      const before = LIBRARY.find((c) => c.id === chart.id) ?? chart
+      const after: Chart = { ...hist.now, edited: true }
+      if (!(await saveJson(`songs/${encodeURIComponent(after.id)}`, after)))
+        return alert("The Mac couldn't save the song. Check that the Mac app is running, then save again.")
+      const i = LIBRARY.findIndex((c) => c.id === after.id)
+      if (i >= 0) LIBRARY[i] = after
+      hist.markSaved()
+      onSaved(before, after)
+      showStatus()
+    } finally {
+      saving = false
+    }
   }
 
   /** A flagged bar that was changed is fixed: its flag goes. */
@@ -198,10 +205,15 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   sheetArea.addEventListener('pointerleave', () => sheet?.showHover())
   sheetArea.addEventListener('click', (e) => {
     if (!sheet) return
-    const key = sheet.keyAt(e.target as Element)
-    if (key) {
-      const [t, p] = key.split('|')
-      const n = { time: Number(t), pad: p as Pad }
+    const hit = sheet.keyAt(e.target as Element)
+    const s = hit ? undefined : sheet.slotAtClient(e.clientX, e.clientY, grid)
+    let n: { time: number; pad: Pad } | undefined
+    if (hit) {
+      const [t, p] = hit.split('|')
+      n = { time: Number(t), pad: p as Pad }
+    } else if (s) n = noteAt(hist.now, s.time, s.pad, beat / grid / 2)
+    if (n) {
+      const key = keyOf(n)
       if (lastTap.key === key && e.timeStamp - lastTap.at < DOUBLE_TAP_MS) {
         lastTap = { key: '', at: 0 }
         selected = undefined
@@ -211,10 +223,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
       if (brush !== undefined) return apply(setArt(hist.now, n.time, n.pad, brush ?? undefined))
       return select(n)
     }
-    const s = sheet.slotAtClient(e.clientX, e.clientY, grid)
     if (!s) return select(undefined)
-    const near = noteAt(hist.now, s.time, s.pad, beat / grid / 2)
-    if (near) return select(near)
     current = barAt(hist.now, s.time)
     selected = undefined
     apply(addNote(hist.now, s.time, s.pad, brush ?? undefined))
@@ -258,8 +267,8 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     if (e.key === 'Escape') return (brush = undefined), select(undefined)
     if (e.key === 'ArrowLeft') return e.preventDefault(), goTo(current - 1)
     if (e.key === 'ArrowRight') return e.preventDefault(), goTo(current + 1)
-    if (e.key === ' ') return e.preventDefault(), clock.running && !loop ? stop() : play(current, false)
-    if (k === 'l' && !e.shiftKey) return clock.running && loop ? stop() : play(current, true)
+    if (e.key === ' ') return e.preventDefault(), e.repeat ? undefined : clock.running && !loop ? stop() : play(current, false)
+    if (k === 'l' && !e.shiftKey) return e.repeat ? undefined : clock.running && loop ? stop() : play(current, true)
     const n = selectedNote()
     if (n && (e.key === 'Delete' || e.key === 'Backspace')) return e.preventDefault(), (selected = undefined), apply(removeNote(hist.now, n.time, n.pad))
     if (!(k in ART_KEY)) return

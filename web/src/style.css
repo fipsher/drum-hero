@@ -298,6 +298,7 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 .calib-actions .btn-primary { flex: 2; }
 .calib-actions.column { flex-direction: column; margin-top: auto; }
 .btn[disabled] { opacity: 0.4; cursor: default; }
+.btn[hidden] { display: none; }
 .check { padding: 0; gap: 0; }
 .check div { display: flex; justify-content: space-between; padding: 16px; font-size: 15px; }
 .check div + div { border-top: 1px solid var(--surface-2); }

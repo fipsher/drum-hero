@@ -83,3 +83,19 @@ describe('History', () => {
     expect(h.redo()).toBe(false) // a new edit drops the redo list
   })
 })
+
+describe('no-op edits', () => {
+  it('return the same chart', () => {
+    const c = chart()
+    const n = c.notes[0]
+    expect(setArt(c, n.time, n.pad, undefined)).toBe(c)
+    expect(removeNote(c, 1, 'crash')).toBe(c)
+    expect(addNote(c, n.time, n.pad)).toBe(c)
+  })
+  it('History ignores pushing the current chart', () => {
+    const c = chart()
+    const h = new History(c)
+    h.push(c)
+    expect([h.edits, h.dirty]).toEqual([0, false])
+  })
+})

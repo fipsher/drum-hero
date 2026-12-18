@@ -55,11 +55,14 @@ export const noteAt = (c: Chart, time: number, pad: Pad, tol: number) =>
   c.notes.find((n) => n.pad === pad && Math.abs(n.time - time) <= tol)
 
 export function addNote(c: Chart, time: number, pad: Pad, art?: Art): Chart {
-  const notes = [...c.notes.filter((n) => !same(n, time, pad)), note(time, pad, art)]
+  const n = note(time, pad, art)
+  if (c.notes.some((x) => same(x, time, pad) && x.art === n.art)) return c
+  const notes = [...c.notes.filter((x) => !same(x, time, pad)), n]
   return { ...c, notes: notes.sort((a, b) => a.time - b.time) }
 }
 
-export const removeNote = (c: Chart, time: number, pad: Pad): Chart => ({ ...c, notes: c.notes.filter((n) => !same(n, time, pad)) })
+export const removeNote = (c: Chart, time: number, pad: Pad): Chart =>
+  c.notes.some((n) => same(n, time, pad)) ? { ...c, notes: c.notes.filter((n) => !same(n, time, pad)) } : c
 
 /** Same time, another pad; the articulation stays if the new pad can have it. */
 export function movePad(c: Chart, time: number, pad: Pad, to: Pad): Chart {
@@ -67,10 +70,11 @@ export function movePad(c: Chart, time: number, pad: Pad, to: Pad): Chart {
   return !n || to === pad ? c : addNote(removeNote(c, time, pad), time, to, n.art)
 }
 
-export const setArt = (c: Chart, time: number, pad: Pad, art: Art | undefined): Chart => ({
-  ...c,
-  notes: c.notes.map((n) => (same(n, time, pad) ? note(time, pad, art) : n)),
-})
+export function setArt(c: Chart, time: number, pad: Pad, art: Art | undefined): Chart {
+  const n = c.notes.find((x) => same(x, time, pad))
+  if (!n || note(time, pad, art).art === n.art) return c
+  return { ...c, notes: c.notes.map((x) => (x === n ? note(time, pad, art) : x)) }
+}
 
 /** Bar numbers (barAt) where the two charts' notes differ. */
 export function changedBars(a: Chart, b: Chart): number[] {
