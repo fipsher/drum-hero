@@ -5,6 +5,8 @@ import { padIcon } from './icons'
 import type { Judgment } from './judge'
 import { getJson, putJson } from './api'
 import { isKitConnected, kitLatency, onKitHit, onKitStatus } from './kit'
+import { TabView } from './tabs'
+import type { SheetView } from './sheet'
 
 const LOOKAHEAD_MS = 1800 // chart ms a note takes to fall from the top to the hit line
 const KEYS: Record<string, Pad> = { a: 'hh', s: 'crash', d: 'snare', f: 't1', j: 't2', k: 't3', l: 'ride', ' ': 'kick' }
@@ -74,16 +76,33 @@ export const latencyText = () => {
 export const metronomeOn = () => localStorage.getItem('dh.metronome') !== 'off'
 export const toggleMetronome = () => localStorage.setItem('dh.metronome', metronomeOn() ? 'off' : 'on')
 
+/** Play/Practice view per device: falling notes (vertical), a drum-tab grid (horizontal) or printed notation (sheet). */
+export type View = 'highway' | 'tabs' | 'sheet'
+export const VIEWS: View[] = ['highway', 'tabs', 'sheet']
+export const VIEW_NAME: Record<View, string> = { highway: 'Vertical', tabs: 'Horizontal', sheet: 'Sheet' }
+export const viewMode = (): View => {
+  const v = localStorage.getItem('dh.view') as View
+  return VIEWS.includes(v) ? v : 'highway'
+}
+export const setViewMode = (v: View) => localStorage.setItem('dh.view', v)
+const VIEW_ICON: Record<View, string> = {
+  highway: '<path d="M6 3v18M12 3v18M18 3v18"/><path d="M4 16h4M10 9h4M16 13h4"/>',
+  tabs: '<path d="M3 6h18M3 12h18M3 18h18"/><path d="M8 4v4M15 10v4M11 16v4"/>',
+  sheet: '<path d="M3 5h18M3 9h18M3 13h18M3 17h18"/><circle cx="9" cy="17" r="2" fill="currentColor"/><path d="M11 17V5"/>',
+}
+/** Header button that cycles the views; Stage keeps its icon current. */
+export const viewButtonHtml = () => '<button class="icon-btn" data-act="view"></button>'
+
 export const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`
 export const pct = (x: number) => `${(x * 100).toFixed(1)}%`
 
 /** Highway (canvas + badge), pad tiles and kick strip. */
 export const stageHtml = () => `
-  <div class="highway"><canvas></canvas><div class="badge" hidden></div></div>
-  <div class="tiles">${LANES.map(
+  <div class="highway"><canvas></canvas><div class="badge" hidden></div><p class="rotate-hint">Turn the phone sideways for the full tab view</p></div>
+  <div class="pads"><div class="tiles">${LANES.map(
     (p) => `<button class="tile" data-pad="${p}" style="color:${PAD_COLOR[p]}" aria-label="${PAD_NAME[p]}">${padIcon(p, 22)}<kbd>${KEY_OF[p]}</kbd></button>`,
   ).join('')}</div>
-  <button class="kick-strip" data-pad="kick" aria-label="Kick">${padIcon('kick', 16)}Kick<kbd>Space</kbd></button>`
+  <button class="kick-strip" data-pad="kick" aria-label="Kick">${padIcon('kick', 16)}Kick<kbd>Space</kbd></button></div>`
 
 /** Text and color for a judgment. */
 export function showJudgment(el: HTMLElement, j: Judgment) {
@@ -175,6 +194,64 @@ export class Highway {
       g.lineWidth = 2
       g.stroke()
     })
+  }
+}
+
+/** The Play/Practice surface: draws with the highway, the tab grid or the sheet, as the view setting says. */
+export class Stage {
+  private readonly screen: HTMLElement
+  private readonly chart: Chart
+  private readonly highway: Highway
+  private readonly tabs: TabView
+  private sheet?: SheetView // VexFlow is loaded the first time the sheet is shown
+  private loadingSheet = false
+  private mode!: View
+
+  constructor(screen: HTMLElement, chart: Chart) {
+    const canvas = screen.querySelector<HTMLCanvasElement>('.highway canvas')!
+    this.screen = screen
+    this.chart = chart
+    this.highway = new Highway(canvas, chart.bpm)
+    this.tabs = new TabView(canvas, chart.bpm)
+    this.applyView()
+  }
+
+  /** Re-reads the view setting. */
+  applyView() {
+    this.mode = viewMode()
+    this.screen.classList.toggle('tabs-view', this.mode === 'tabs')
+    this.screen.classList.toggle('sheet-mode', this.mode === 'sheet')
+    const btn = this.screen.querySelector<HTMLElement>('[data-act="view"]')
+    if (btn) {
+      const next = VIEWS[(VIEWS.indexOf(this.mode) + 1) % VIEWS.length]
+      btn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${VIEW_ICON[this.mode]}</svg>`
+      btn.setAttribute('aria-label', `View: ${VIEW_NAME[this.mode]}. Switch to ${VIEW_NAME[next]}`)
+      btn.title = `${VIEW_NAME[this.mode]} view · tap for ${VIEW_NAME[next]}`
+    }
+    if (this.mode === 'sheet' && !this.sheet && !this.loadingSheet) {
+      this.loadingSheet = true
+      void import('./sheet').then(async (m) => {
+        await m.sheetReady()
+        if (this.screen.isConnected) this.sheet = new m.SheetView(this.screen.querySelector('.highway')!, this.chart)
+      })
+    }
+  }
+
+  /** Next view (header button). */
+  cycle() {
+    setViewMode(VIEWS[(VIEWS.indexOf(viewMode()) + 1) % VIEWS.length])
+    this.applyView()
+  }
+
+  flash(pad: Pad) {
+    if (this.mode === 'highway') this.highway.flash(pad)
+    else if (this.mode === 'tabs') this.tabs.flash(pad)
+  }
+
+  draw(t: number, notes: Note[], results: readonly (Judgment | undefined)[], endMs?: number) {
+    if (this.mode === 'highway') this.highway.draw(t, notes, results, endMs)
+    else if (this.mode === 'tabs') this.tabs.draw(t, notes, results, endMs)
+    else this.sheet?.draw(t, notes, results)
   }
 }
 

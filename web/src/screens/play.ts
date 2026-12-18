@@ -8,8 +8,8 @@ import { VideoMusic } from '../youtube'
 import { setLastRun } from '../run'
 import { SECTION_BARS } from '../summary'
 import {
-  Highway, bindPads, lateGraceMs, latencyText, metronomeOn, musicOffsetMs, musicStartMs, visualMs, offsetMs, pct, setMusicOffsetMs, setOffsetMs,
-  showJudgment, signed, stageHtml, toggleMetronome,
+  Stage, bindPads, lateGraceMs, latencyText, metronomeOn, musicOffsetMs, musicStartMs, visualMs, offsetMs, pct, setMusicOffsetMs, setOffsetMs,
+  VIEWS, VIEW_NAME, setViewMode, showJudgment, signed, stageHtml, toggleMetronome, viewButtonHtml, viewMode, type View,
 } from '../stage'
 
 export function playScreen(root: HTMLElement, chart: Chart) {
@@ -22,6 +22,7 @@ export function playScreen(root: HTMLElement, chart: Chart) {
         <button class="icon-btn" data-act="pause" aria-label="Pause">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
         <div class="play-title"><b></b><span id="bar"></span></div>
+        ${viewButtonHtml()}
         <b class="play-score" id="score">0</b>
       </header>
       <div class="progress"><div id="progress"></div></div>
@@ -44,6 +45,10 @@ export function playScreen(root: HTMLElement, chart: Chart) {
                 <output id="tempo"></output>
                 <button data-set="tempo+1" aria-label="Faster">+</button>
               </div>
+            </div>
+            <div class="setting">
+              <span>View</span>
+              <div class="segmented" role="group" aria-label="View">${VIEWS.map((v) => `<button data-set="view:${v}">${VIEW_NAME[v]}</button>`).join('')}</div>
             </div>
             <div class="setting">
               <span>Metronome</span>
@@ -88,7 +93,7 @@ export function playScreen(root: HTMLElement, chart: Chart) {
   const screen = root.querySelector<HTMLElement>('.play')!
   const $ = <T extends HTMLElement>(sel: string) => screen.querySelector<T>(sel)!
   $('.play-title b').textContent = chart.title
-  const highway = new Highway($<HTMLCanvasElement>('canvas'), chart.bpm)
+  const highway = new Stage(screen, chart)
   const sheet = $('.sheet-wrap')
   const clock = new SongClock(chart.bpm)
   let judge = new Judge(chart.notes, offsetMs())
@@ -156,6 +161,7 @@ export function playScreen(root: HTMLElement, chart: Chart) {
 
   function showSettings() {
     $('#tempo').textContent = `${Math.round(clock.rate * 100)}% · ${bpmNow()} BPM`
+    screen.querySelectorAll<HTMLElement>('[data-set^="view:"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.set === `view:${viewMode()}`)))
     $('#metronome').textContent = metronomeOn() ? 'On' : 'Off'
     $('#metronome').setAttribute('aria-pressed', String(metronomeOn()))
     $('#offset').textContent = `${signed(offsetMs())} ms`
@@ -169,6 +175,7 @@ export function playScreen(root: HTMLElement, chart: Chart) {
 
   function changeSetting(what: string) {
     if (what === 'metronome') toggleMetronome()
+    else if (what.startsWith('view:')) setViewMode(what.slice(5) as View), highway.applyView()
     else if (what.startsWith('offset')) setOffsetMs((judge.offsetMs = offsetMs() + Number(what.slice(6))))
     else if (what.startsWith('music')) {
       setMusicOffsetMs(chart.id, musicOffsetMs(chart.id) + Number(what.slice(5)))
@@ -225,7 +232,8 @@ export function playScreen(root: HTMLElement, chart: Chart) {
     const set = el.closest<HTMLElement>('[data-set]')?.dataset.set
     if (set) return changeSetting(set)
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act
-    if (act === 'pause' && state === 'playing') setState('paused')
+    if (act === 'view') highway.cycle(), showSettings()
+    else if (act === 'pause' && state === 'playing') setState('paused')
     else if (act === 'restart') video?.unlock(), void unlockAudio().then(start)
     else if (act === 'end') finish()
     else if (act === 'sync-video' && video) {

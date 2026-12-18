@@ -7,7 +7,7 @@ import { SongClock, TEMPO_STEPS, stepTempo } from '../clock'
 import { padIcon } from '../icons'
 import { GOOD_MS, Judge } from '../judge'
 import {
-  Highway, bestRate, bindPads, lateGraceMs, metronomeOn, musicStartMs, offsetMs, setBestRate, setLastPractised, showJudgment, stageHtml, toggleMetronome, visualMs,
+  Stage, bestRate, bindPads, lateGraceMs, metronomeOn, musicStartMs, offsetMs, setBestRate, setLastPractised, showJudgment, stageHtml, toggleMetronome, viewButtonHtml, visualMs,
 } from '../stage'
 
 const LENGTHS = [2, 4, 8]
@@ -29,6 +29,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
         <a class="icon-btn" href="${isGroove(chart) ? '#/grooves' : `#/play/${encodeURIComponent(chart.id)}`}" aria-label="Back">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
         <div class="play-title"><b></b><span id="sub"></span></div>
+        ${viewButtonHtml()}
         <button class="icon-btn" data-act="toggle" id="toggle"></button>
       </header>
       <div class="map-row">
@@ -61,7 +62,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   const screen = root.querySelector<HTMLElement>('.practice')!
   const $ = <T extends HTMLElement>(sel: string) => screen.querySelector<T>(sel)!
   $('.play-title b').textContent = chart.title
-  const highway = new Highway($<HTMLCanvasElement>('canvas'), chart.bpm)
+  const highway = new Stage(screen, chart)
   const badge = $('.badge')
   const clock = new SongClock(chart.bpm)
   // Starts at the best clean tempo so far, else a bit slower than the song.
@@ -208,6 +209,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
       }
       show()
     } else if (act === 'toggle') setPaused(!paused)
+    else if (act === 'view') highway.cycle()
     else if (act === 'len') {
       len = LENGTHS[(LENGTHS.indexOf(len) + 1) % LENGTHS.length]
       len = Math.min(len, bars)

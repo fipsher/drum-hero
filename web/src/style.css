@@ -312,3 +312,61 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 
 .songs-actions { display: flex; align-items: center; gap: 8px; }
 .chip-btn { border: 0; background: var(--surface); color: var(--text); cursor: pointer; }
+
+/* Tabs view (horizontal drum-tab grid). Phones: turn sideways; the layout tightens so the tab rows get the height. */
+.pads { display: contents; }
+.rotate-hint {
+  display: none; position: absolute; left: 0; right: 0; bottom: 6px; margin: 0;
+  text-align: center; font-size: 11px; color: var(--muted); pointer-events: none;
+}
+@media (orientation: portrait) {
+  .tabs-view .rotate-hint { display: block; }
+  .tabs-view .highway canvas { height: calc(100% - 24px); }
+}
+.tabs-view .highway > iframe { left: 42px; right: auto; }
+@media (orientation: landscape) { .tabs-view { max-width: 1200px; } }
+@media (orientation: landscape) and (max-height: 600px) {
+  :is(.tabs-view, .sheet-mode) {
+    gap: 4px;
+    padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  :is(.tabs-view, .sheet-mode) .icon-btn { width: 36px; height: 36px; }
+  :is(.tabs-view, .sheet-mode) .play-score { font-size: 18px; }
+  :is(.tabs-view, .sheet-mode) .hud { height: 22px; }
+  :is(.tabs-view, .sheet-mode) .combo { font-size: 16px; }
+  :is(.tabs-view, .sheet-mode) .judgment { font-size: 15px; }
+  :is(.tabs-view, .sheet-mode) .play-foot { display: none; }
+  :is(.tabs-view, .sheet-mode) .song-map { height: 22px; }
+  :is(.tabs-view, .sheet-mode) .highway { border-radius: 8px; }
+  :is(.tabs-view, .sheet-mode) .highway > iframe { top: 4px; }
+  :is(.tabs-view, .sheet-mode) .pads { display: flex; gap: 4px; flex: none; }
+  :is(.tabs-view, .sheet-mode) .tiles { flex: 1; }
+  :is(.tabs-view, .sheet-mode) .tile, :is(.tabs-view, .sheet-mode).show-keys .tile { height: 34px; flex-direction: row; gap: 6px; }
+  :is(.tabs-view, .sheet-mode) .kick-strip { height: 34px; width: 110px; }
+  :is(.tabs-view, .sheet-mode):not(.show-keys) .pads { display: none; } /* kit connected: the tabs get the room */
+  :is(.tabs-view, .sheet-mode) .toolbar .stepper button, :is(.tabs-view, .sheet-mode) .aid { height: 36px; }
+}
+
+/* Sheet view (printed notation, VexFlow). Meant for iPad and laptop: the screen goes wide and the page scrolls with the song. */
+.sheet-mode { max-width: 1400px; }
+.sheet-mode .highway { background: #f7f4ec; }
+.sheet-mode .highway canvas { display: none; }
+.sheet-scroll { display: none; position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.sheet-mode .sheet-scroll { display: block; }
+.sheet-mode .highway:has(> iframe) .sheet-scroll { padding-right: 216px; }
+.sheet-page { position: relative; }
+.sheet-page svg { display: block; }
+.sheet-cursor {
+  position: absolute; left: 0; top: 0; width: 4px; height: 92px; margin-left: 2px; border-radius: 2px;
+  background: rgba(79, 139, 245, 0.55); pointer-events: none;
+}
+.sheet-page .hit, .sheet-page .hit * { fill: #1e9e5a; stroke: #1e9e5a; }
+.sheet-page .miss, .sheet-page .miss * { fill: #d64545; stroke: #d64545; }
+.sheet-mode .badge { z-index: 3; }
+
+.segmented { display: flex; gap: 2px; padding: 2px; border-radius: 12px; background: var(--surface-2); }
+.segmented button {
+  min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: none;
+  color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.segmented button[aria-pressed='true'] { background: var(--bg); color: var(--text); }
