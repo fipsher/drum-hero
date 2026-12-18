@@ -1,6 +1,6 @@
 // The playing surface shared by Play and Practice: canvas highway, pad tiles, input, and device settings.
 
-import { LANES, PAD_COLOR, PAD_NAME, beatMs, type Chart, type Note, type Pad } from './chart'
+import { LANES, PAD_COLOR, PAD_NAME, beatMs, noteLook, type Chart, type Note, type Pad } from './chart'
 import { padIcon } from './icons'
 import type { Judgment } from './judge'
 import { getJson, putJson } from './api'
@@ -162,21 +162,30 @@ export class Highway {
     })
     for (const { n, faded } of visible) {
       if (n.pad !== 'kick') continue // kicks first: full-width bars behind the other notes
-      g.globalAlpha = faded ? 0.3 : 0.9
+      const look = noteLook(n.art)
+      g.globalAlpha = (faded ? 0.3 : 0.9) * look.alpha
       g.fillStyle = PAD_COLOR.kick
       g.beginPath()
-      g.roundRect(4, yOf(n.time) - 5, w - 8, 10, 5)
+      g.roundRect(4, yOf(n.time) - 5 * look.scale, w - 8, 10 * look.scale, 5 * look.scale)
       g.fill()
     }
     const pillW = Math.min(laneW - 10, 56)
     for (const { n, faded } of visible) {
       const lane = LANES.indexOf(n.pad)
       if (lane < 0) continue
-      g.globalAlpha = faded ? 0.3 : 1
-      g.fillStyle = PAD_COLOR[n.pad]
+      const look = noteLook(n.art)
+      const pw = pillW * look.scale, ph = 14 * look.scale
+      g.globalAlpha = (faded ? 0.3 : 1) * look.alpha
       g.beginPath()
-      g.roundRect(lane * laneW + (laneW - pillW) / 2, yOf(n.time) - 7, pillW, 14, 7)
-      g.fill()
+      g.roundRect(lane * laneW + (laneW - pw) / 2, yOf(n.time) - ph / 2, pw, ph, ph / 2)
+      if (look.hollow) {
+        g.strokeStyle = PAD_COLOR[n.pad]
+        g.lineWidth = 3
+        g.stroke()
+      } else {
+        g.fillStyle = PAD_COLOR[n.pad]
+        g.fill()
+      }
     }
     g.globalAlpha = 1
 

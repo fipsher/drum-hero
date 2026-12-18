@@ -1,6 +1,6 @@
 // Tabs view: the chart as a drum-tab grid (one row per pad) scrolling right to left past a fixed playhead.
 
-import { PAD_COLOR, beatMs, type Note, type Pad } from './chart'
+import { PAD_COLOR, beatMs, noteLook, type Note, type Pad } from './chart'
 import type { Judgment } from './judge'
 
 /** Rows top to bottom, as in written drum tabs. */
@@ -87,15 +87,20 @@ export class TabView {
       if (row < 0) return
       const x = xOf(n.time), y = yOf(row)
       if (x < LABEL_W + r) return
-      g.globalAlpha = res ? 0.3 : 1
+      const look = noteLook(n.art)
+      const rr = r * look.scale
+      g.globalAlpha = (res ? 0.3 : 1) * look.alpha
       g.strokeStyle = g.fillStyle = PAD_COLOR[n.pad]
       g.beginPath()
-      if (CYMBAL.has(n.pad)) {
-        g.moveTo(x - r, y - r), g.lineTo(x + r, y + r)
-        g.moveTo(x + r, y - r), g.lineTo(x - r, y + r)
+      if (look.hollow) {
+        g.arc(x, y, rr, 0, Math.PI * 2) // open hi-hat: a ring
+        g.stroke()
+      } else if (CYMBAL.has(n.pad)) {
+        g.moveTo(x - rr, y - rr), g.lineTo(x + rr, y + rr)
+        g.moveTo(x + rr, y - rr), g.lineTo(x - rr, y + rr)
         g.stroke()
       } else {
-        g.arc(x, y, r, 0, Math.PI * 2)
+        g.arc(x, y, rr, 0, Math.PI * 2)
         g.fill()
       }
     })
