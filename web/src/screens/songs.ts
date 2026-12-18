@@ -135,7 +135,7 @@ export function songsScreen(root: HTMLElement) {
       render()
     }
   })
-  root.querySelector('input')!.addEventListener('input', (e) => {
+  root.querySelector('input[type="search"]')!.addEventListener('input', (e) => {
     query = (e.target as HTMLInputElement).value
     render()
   })
