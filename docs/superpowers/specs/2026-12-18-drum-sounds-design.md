@@ -6,8 +6,10 @@ Hitting a pad on the kit plays a drum sound from the device showing the game (ph
 
 - Every kit hit the Mac sends plays a sound, on every screen (Setup included, to try presets). Taps and keys stay silent.
 - Per device: on/off, volume and preset, in `localStorage` (`dh.sound.on`, `dh.sound.volume`, `dh.sound.preset`), like calibration. Default: on, 80 %, Acoustic.
-- Presets are synthesized in Web Audio (original, no files, work on GitHub Pages): Acoustic, Rock room, 808, Electronic.
-  A preset is data (one recipe per voice), so a sample kit (CC0 one-shots) can be added later as another preset.
+- Presets are synthesized in Web Audio (original, no files, work on GitHub Pages): Acoustic, Rock room, 808, Electronic, Jazz, Metal, Funk, Lo-fi.
+  A preset is data (one recipe per voice).
+- One recorded preset, "Rusty (recorded)": 12 CC0 one-shots from Karoryfer's Big Rusty Drums in `web/public/kits/big-rusty/`
+  (FLAC, mono, ~0.5 MB; source and processing in its README). Fetched and decoded when the preset is chosen; plays the Acoustic synth until then or for any file that fails.
 
 ## Sound engine (`web/src/drums.ts`)
 

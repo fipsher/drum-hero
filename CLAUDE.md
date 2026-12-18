@@ -119,7 +119,7 @@ Goal: one Mac app. Starting it starts the backend; quitting it stops the backend
 
 ## Drum sounds
 
-- Every kit hit plays a synthesized drum from the screen device (`web/src/drums.ts`): its own AudioContext, because the song's context is suspended on pause. Presets, on/off and volume are per device, in Setup. Spec: docs/superpowers/specs/2026-12-18-drum-sounds-design.md.
+- Every kit hit plays a synthesized drum from the screen device (`web/src/drums.ts`): its own AudioContext, because the song's context is suspended on pause. Presets (8 synth + 8 recorded kits in `web/public/kits/`), on/off and volume are per device, in Setup. Recorded kits: sources, licenses and rebuild steps in docs/drum-kits.md (scripts in `tools/kits/`); only CC0 / public-domain / CC-BY samples go in the repo. Spec: docs/superpowers/specs/2026-12-18-drum-sounds-design.md.
 
 ## Songs
 

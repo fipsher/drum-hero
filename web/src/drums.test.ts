@@ -52,3 +52,12 @@ describe('PRESETS', () => {
     for (const p of PRESETS) for (const v of VOICES) expect(p.voices[v], `${p.id}.${v}`).toBeDefined()
   })
 })
+
+describe('recorded kit', () => {
+  it('is a preset with samples and synth fallback voices', () => {
+    const rusty = PRESETS.find((p) => p.id === 'big-rusty')!
+    expect(rusty.samples).toBe('big-rusty')
+    expect(PRESETS.find((p) => p.id === 'gogodze')!.missing).toContain('crash')
+    expect(rusty.voices).toBe(PRESETS[0].voices)
+  })
+})

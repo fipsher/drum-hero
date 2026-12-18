@@ -5,10 +5,18 @@ import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
 import { tabBar } from '../nav'
 import { getJson } from '../api'
-import { currentPreset, PRESETS, previewPreset, setPreset, setSoundOn, setSoundVolume, soundOn, soundVolume, unlockDrums } from '../drums'
+import { currentPreset, playVoice, PRESETS, previewPreset, velocityGain, type Voice, setPreset, setSoundOn, setSoundVolume, soundOn, soundVolume, unlockDrums } from '../drums'
 import { latencyText, offsetMs, signed, visualMs } from '../stage'
 
 const PADS: Pad[] = ['kick', 'snare', 'hh', 't1', 't2', 't3', 'crash', 'ride']
+/** Recorded kits under CC BY 4.0 must be credited; the rest are CC0 / public domain. Sources: docs/drum-kits.md. */
+const CREDITS = 'Recorded kits from SFZ Instruments. Naked Drums by Wilkinson Audio and MuldjordKit by Lars Muldjord (DrumGizmo), CC BY 4.0; the others CC0 / public domain.'
+
+/** Each pad's sounds, to hear them one by one with the chosen preset. */
+const PAD_SOUNDS: Record<Pad, [Voice, string][]> = {
+  kick: [['kick', 'Kick']], snare: [['snare', 'Center'], ['rim', 'Rim']], hh: [['hhClosed', 'Closed'], ['hhOpen', 'Open'], ['hhPedal', 'Pedal']],
+  t1: [['t1', 'Tom 1']], t2: [['t2', 'Tom 2']], t3: [['t3', 'Tom 3']], crash: [['crash', 'Crash']], ride: [['ride', 'Bow'], ['bell', 'Bell']],
+}
 const notesOf = (map: Record<string, string>, p: Pad) => Object.entries(map).filter(([, pad]) => pad === p).map(([n]) => n).join(' · ') || '—'
 
 export function setupScreen(root: HTMLElement) {
@@ -32,8 +40,12 @@ export function setupScreen(root: HTMLElement) {
           <span class="card-head"><span class="label">Drum sounds · this device</span>
             <button class="btn switch" id="sound-on" aria-pressed="${soundOn()}">${soundOn() ? 'On' : 'Off'}</button></span>
           <label class="sound-volume"><small>Volume</small><input type="range" id="sound-volume" min="0" max="1" step="0.05" value="${soundVolume()}"></label>
-          <div class="sound-presets">${PRESETS.map((p) => `<button class="pill" data-preset="${p.id}" aria-pressed="${p.id === currentPreset().id}">${p.name}</button>`).join('')}</div>
-          <span class="sound-hint">Every pad you hit plays from this device. Tap a kit to hear it. Wired headphones or speakers: Bluetooth adds a long delay.</span>
+          <div class="sound-presets">
+            ${[['Synth', PRESETS.filter((p) => !p.samples)], ['Recorded', PRESETS.filter((p) => p.samples)]].map(([label, list]) => `<small>${label}</small>
+              <div>${(list as typeof PRESETS).map((p) => `<button class="pill" data-preset="${p.id}" aria-pressed="${p.id === currentPreset().id}">${p.name}</button>`).join('')}</div>`).join('')}
+          </div>
+          <span class="sound-hint">Every pad you hit plays from this device. Tap a kit to hear it, or play each sound under Pads. Wired headphones or speakers: Bluetooth adds a long delay.</span>
+          <span class="sound-hint sound-credits">${CREDITS}</span>
         </div>
         <section>
           <h2 class="label">Pads</h2>
@@ -53,7 +65,8 @@ export function setupScreen(root: HTMLElement) {
       fromMac ? 'MIDI notes from the Mac (edit docs/padmap.json in its data folder).' : 'MIDI notes are the TD-1 defaults.'
     }`
     root.querySelector('.pad-legend')!.innerHTML = PADS.map(
-      (p) => `<li><span style="color:${PAD_COLOR[p]}">${padIcon(p, 30)}</span><b>${PAD_NAME[p]}</b><small>MIDI ${notesOf(map, p)}</small></li>`,
+      (p) => `<li><span style="color:${PAD_COLOR[p]}">${padIcon(p, 30)}</span><span class="pad-name"><b>${PAD_NAME[p]}</b><small>MIDI ${notesOf(map, p)}</small></span>
+        <span class="pad-sounds">${PAD_SOUNDS[p].map(([v, label]) => `<button class="pill" data-voice="${v}" aria-label="Play ${PAD_NAME[p]} ${label}">▶ ${label}</button>`).join('')}</span></li>`,
     ).join('')
   }
   const onBtn = root.querySelector<HTMLButtonElement>('#sound-on')!
@@ -69,7 +82,11 @@ export function setupScreen(root: HTMLElement) {
     setPreset(id)
     root.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.preset === id)))
     unlockDrums()
-    previewPreset()
+    void previewPreset()
+  })
+  root.querySelector('.pad-legend')!.addEventListener('click', (e) => {
+    const voice = (e.target as HTMLElement).closest<HTMLElement>('[data-voice]')?.dataset.voice as Voice | undefined
+    if (voice) unlockDrums(), playVoice(voice, velocityGain(100))
   })
   showPads(NOTE_TO_PAD, false)
   void getJson<Record<string, string>>('docs/padmap').then((map) => map && root.contains(kit) && showPads(map, true))

@@ -11,10 +11,11 @@ export type Voice = (typeof VOICES)[number]
 type Tone = { from: number; to?: number; sweep?: number; decay: number; gain: number; wave?: OscillatorType }
 /** Filtered white noise. */
 type Noise = { filter: BiquadFilterType; freq: number; q?: number; decay: number; gain: number }
-/** Six detuned squares through a high-pass: the classic drum-machine cymbal. `scale` shifts the pitch. */
-type Metal = { hp: number; decay: number; gain: number; scale?: number }
+/** Six detuned squares through a high-pass: the classic drum-machine cymbal. `scale` shifts the pitch, `lp` dulls it. */
+type Metal = { hp: number; lp?: number; decay: number; gain: number; scale?: number }
 type Recipe = { tones?: Tone[]; noise?: Noise[]; metal?: Metal }
-export type Preset = { id: string; name: string; voices: Record<Voice, Recipe> }
+/** `voices`: the synth recipes. `samples`: a recorded kit in public/kits/<samples>/<voice>.flac, played instead once loaded. */
+export type Preset = { id: string; name: string; voices: Record<Voice, Recipe>; samples?: string; missing?: Voice[] }
 
 // TD-1 default notes → articulation. Used only when the Mac's pad agrees with the note's default pad.
 const NOTE_VOICE: Record<number, Voice> = {
@@ -142,7 +143,118 @@ export const PRESETS: Preset[] = [
       bell: { tones: [{ from: 1200, decay: 0.3, gain: 0.3 }, { from: 1800, decay: 0.25, gain: 0.15 }] },
     },
   },
+  {
+    id: 'jazz',
+    name: 'Jazz',
+    voices: {
+      kick: { tones: [{ from: 90, to: 60, sweep: 0.05, decay: 0.5, gain: 0.75 }], noise: [{ filter: 'lowpass', freq: 800, decay: 0.02, gain: 0.25 }] },
+      snare: {
+        tones: [{ from: 280, to: 230, sweep: 0.03, decay: 0.1, gain: 0.35, wave: 'triangle' }],
+        noise: [{ filter: 'bandpass', freq: 4000, q: 0.6, decay: 0.32, gain: 0.6 }],
+      },
+      rim: { tones: [{ from: 900, to: 850, decay: 0.04, gain: 0.45, wave: 'triangle' }], noise: [{ filter: 'bandpass', freq: 2500, decay: 0.03, gain: 0.3 }] }, // cross-stick
+      hhClosed: { metal: { hp: 8000, decay: 0.07, gain: 0.4 } },
+      hhOpen: { metal: { hp: 7500, decay: 0.6, gain: 0.4 } },
+      hhPedal: { metal: { hp: 7000, decay: 0.04, gain: 0.35 } },
+      t1: tom(330, 0.6, 0.7),
+      t2: tom(250, 0.65, 0.7),
+      t3: tom(180, 0.75, 0.7),
+      crash: { metal: { hp: 3500, decay: 2.4, gain: 0.25, scale: 0.7 }, noise: [{ filter: 'highpass', freq: 4000, decay: 2.2, gain: 0.2 }] },
+      ride: { metal: { hp: 4000, decay: 2.0, gain: 0.25, scale: 1.1 }, noise: [{ filter: 'bandpass', freq: 5000, q: 1.5, decay: 1.6, gain: 0.12 }] },
+      bell: {
+        tones: [{ from: 760, decay: 1.2, gain: 0.25, wave: 'triangle' }, { from: 1140, decay: 0.9, gain: 0.12 }],
+        metal: { hp: 4000, decay: 1.0, gain: 0.2 },
+      },
+    },
+  },
+  {
+    id: 'metal',
+    name: 'Metal',
+    voices: {
+      kick: { tones: [{ from: 160, to: 55, sweep: 0.03, decay: 0.22, gain: 1 }], noise: [{ filter: 'highpass', freq: 3000, decay: 0.012, gain: 0.6 }] }, // beater click
+      snare: {
+        tones: [{ from: 220, to: 190, sweep: 0.02, decay: 0.1, gain: 0.55, wave: 'triangle' }],
+        noise: [{ filter: 'highpass', freq: 2000, decay: 0.16, gain: 0.85 }],
+      },
+      rim: {
+        tones: [{ from: 1900, to: 1700, sweep: 0.01, decay: 0.04, gain: 0.3, wave: 'square' }, { from: 450, to: 400, decay: 0.06, gain: 0.45, wave: 'triangle' }],
+        noise: [{ filter: 'highpass', freq: 3500, decay: 0.05, gain: 0.55 }],
+      },
+      hhClosed: { metal: { hp: 7500, decay: 0.05, gain: 0.5 } },
+      hhOpen: { metal: { hp: 7000, decay: 0.45, gain: 0.45 } },
+      hhPedal: { metal: { hp: 7500, decay: 0.04, gain: 0.3 } },
+      t1: { tones: [{ from: 200, to: 140, sweep: 0.08, decay: 0.55, gain: 1 }], noise: [{ filter: 'highpass', freq: 2500, decay: 0.015, gain: 0.35 }] },
+      t2: { tones: [{ from: 150, to: 105, sweep: 0.08, decay: 0.6, gain: 1 }], noise: [{ filter: 'highpass', freq: 2500, decay: 0.015, gain: 0.35 }] },
+      t3: { tones: [{ from: 100, to: 70, sweep: 0.08, decay: 0.7, gain: 1 }], noise: [{ filter: 'highpass', freq: 2500, decay: 0.015, gain: 0.35 }] },
+      crash: { metal: { hp: 3000, decay: 1.8, gain: 0.4, scale: 0.7 }, noise: [{ filter: 'highpass', freq: 3500, decay: 1.6, gain: 0.35 }] },
+      ride: { metal: { hp: 5000, decay: 1.2, gain: 0.25, scale: 1.3 }, noise: [{ filter: 'bandpass', freq: 6000, q: 1, decay: 0.9, gain: 0.1 }] },
+      bell: {
+        tones: [{ from: 950, decay: 0.9, gain: 0.3, wave: 'triangle' }, { from: 1425, decay: 0.7, gain: 0.15 }],
+        metal: { hp: 4000, decay: 0.8, gain: 0.2, scale: 1.2 },
+      },
+    },
+  },
+  {
+    id: 'funk',
+    name: 'Funk',
+    voices: {
+      kick: { tones: [{ from: 130, to: 60, sweep: 0.04, decay: 0.25, gain: 1 }], noise: [{ filter: 'lowpass', freq: 3000, decay: 0.015, gain: 0.35 }] },
+      snare: {
+        tones: [{ from: 330, to: 260, sweep: 0.02, decay: 0.08, gain: 0.55, wave: 'triangle' }],
+        noise: [{ filter: 'bandpass', freq: 4500, q: 0.8, decay: 0.13, gain: 0.9 }],
+      },
+      rim: {
+        tones: [{ from: 2000, to: 1800, sweep: 0.01, decay: 0.03, gain: 0.3, wave: 'square' }, { from: 500, to: 450, decay: 0.05, gain: 0.4, wave: 'triangle' }],
+        noise: [{ filter: 'highpass', freq: 3500, decay: 0.04, gain: 0.5 }],
+      },
+      hhClosed: { metal: { hp: 7500, decay: 0.04, gain: 0.5 }, noise: [{ filter: 'highpass', freq: 9000, decay: 0.03, gain: 0.2 }] },
+      hhOpen: { metal: { hp: 7000, decay: 0.3, gain: 0.45 }, noise: [{ filter: 'highpass', freq: 8000, decay: 0.25, gain: 0.15 }] },
+      hhPedal: { metal: { hp: 7500, decay: 0.035, gain: 0.3 } },
+      t1: tom(280, 0.35),
+      t2: tom(220, 0.4),
+      t3: tom(170, 0.45),
+      crash: { metal: { hp: 4000, decay: 1.1, gain: 0.35, scale: 0.85 }, noise: [{ filter: 'highpass', freq: 5000, decay: 1.0, gain: 0.3 }] },
+      ride: { metal: { hp: 5000, decay: 0.9, gain: 0.22, scale: 1.3 }, noise: [{ filter: 'bandpass', freq: 6500, q: 1, decay: 0.7, gain: 0.1 }] },
+      bell: {
+        tones: [{ from: 1000, decay: 0.6, gain: 0.25, wave: 'triangle' }, { from: 1500, decay: 0.5, gain: 0.12 }],
+        metal: { hp: 4000, decay: 0.6, gain: 0.2, scale: 1.2 },
+      },
+    },
+  },
+  {
+    id: 'lofi',
+    name: 'Lo-fi',
+    voices: {
+      kick: { tones: [{ from: 100, to: 50, sweep: 0.06, decay: 0.35, gain: 1 }], noise: [{ filter: 'lowpass', freq: 900, decay: 0.02, gain: 0.3 }] },
+      snare: {
+        tones: [{ from: 200, to: 170, sweep: 0.03, decay: 0.1, gain: 0.45, wave: 'triangle' }],
+        noise: [{ filter: 'bandpass', freq: 1600, q: 0.8, decay: 0.2, gain: 0.9 }],
+      },
+      rim: { tones: [{ from: 700, to: 650, decay: 0.04, gain: 0.45, wave: 'triangle' }], noise: [{ filter: 'bandpass', freq: 2000, decay: 0.03, gain: 0.35 }] },
+      hhClosed: { metal: { hp: 5000, lp: 7000, decay: 0.05, gain: 0.6 } },
+      hhOpen: { metal: { hp: 5000, lp: 7000, decay: 0.35, gain: 0.55 } },
+      hhPedal: { metal: { hp: 5000, lp: 7000, decay: 0.035, gain: 0.4 } },
+      t1: tom(200, 0.4),
+      t2: tom(150, 0.45),
+      t3: tom(110, 0.5),
+      crash: { metal: { hp: 3000, lp: 6000, decay: 1.0, gain: 0.4, scale: 0.8 }, noise: [{ filter: 'bandpass', freq: 3500, decay: 0.9, gain: 0.3 }] },
+      ride: { metal: { hp: 3500, lp: 6500, decay: 0.9, gain: 0.3, scale: 1.2 } },
+      bell: { tones: [{ from: 650, decay: 0.6, gain: 0.3, wave: 'triangle' }, { from: 975, decay: 0.4, gain: 0.12 }] },
+    },
+  },
 ]
+// Recorded kits: public/kits/<id>/README.md has each one's source and license. Acoustic synth until loaded and for `missing` sounds.
+const recorded = (id: string, name: string, missing?: Voice[]): Preset => ({ id, name, samples: id, missing, voices: PRESETS[0].voices })
+PRESETS.push(
+  recorded('big-rusty', 'Big Rusty'),
+  recorded('sm', 'SM Drums'),
+  recorded('virtuosity', 'Virtuosity'),
+  recorded('unruly', 'Unruly'),
+  recorded('swirly', 'Swirly', ['bell']),
+  recorded('gogodze', 'Gogodze lo-fi', ['crash', 'ride', 'bell']),
+  recorded('naked', 'Naked'),
+  recorded('muldjord', 'Muldjord', ['rim', 'hhPedal']),
+)
 
 // --- Settings, per device (like calibration).
 
@@ -160,6 +272,7 @@ export function setSoundVolume(v: number) {
 }
 export function setPreset(id: string) {
   localStorage.setItem('dh.sound.preset', id)
+  void loadKit(currentPreset())
 }
 
 // --- Engine.
@@ -181,8 +294,26 @@ function drumAudio() {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const d = noiseBuf.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+    void loadKit(currentPreset())
   }
   return ctx
+}
+
+const kits = new Map<string, Promise<void>>()
+const loaded = new Map<string, Partial<Record<Voice, AudioBuffer>>>()
+
+/** Fetches and decodes a recorded kit once (~0.5 MB), before it is needed: never on the hit path. */
+function loadKit(p: Preset) {
+  if (!p.samples) return Promise.resolve()
+  if (!kits.has(p.id)) {
+    const one = (v: Voice) =>
+      fetch(`./kits/${p.samples}/${v}.flac`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((bytes) => drumAudio().decodeAudioData(bytes))
+        .then((buf) => [v, buf] as const, () => [v, undefined] as const) // a missing file falls back to synth
+    kits.set(p.id, Promise.all(VOICES.filter((v) => !p.missing?.includes(v)).map(one)).then((e) => void loaded.set(p.id, Object.fromEntries(e))))
+  }
+  return kits.get(p.id)!
 }
 
 /** iOS only starts audio inside a user gesture: call from a tap or key handler. */
@@ -205,7 +336,8 @@ function envelope(a: AudioContext, t: number, peak: number, decay: number, out: 
 export function playVoice(voice: Voice, gain: number, when?: number, preset = currentPreset()) {
   const a = drumAudio()
   const t = when ?? a.currentTime
-  const r = preset.voices[voice]
+  const buf = preset.samples ? loaded.get(preset.id)?.[voice] : undefined
+  const r: Recipe = buf ? {} : preset.voices[voice]
   if (chokes(voice)) {
     for (const g of ringing) g.gain.setTargetAtTime(0, t, 0.012)
     ringing.clear()
@@ -214,6 +346,13 @@ export function playVoice(voice: Voice, gain: number, when?: number, preset = cu
   out.gain.value = gain
   out.connect(master!)
   let end = t
+  if (buf) {
+    const src = a.createBufferSource()
+    src.buffer = buf
+    src.connect(out)
+    src.start(t)
+    end = t + buf.duration
+  }
   for (const tone of r.tones ?? []) {
     const osc = a.createOscillator()
     osc.type = tone.wave ?? 'sine'
@@ -240,7 +379,14 @@ export function playVoice(voice: Voice, gain: number, when?: number, preset = cu
     const hp = a.createBiquadFilter()
     hp.type = 'highpass'
     hp.frequency.value = m.hp
-    hp.connect(envelope(a, t, m.gain, m.decay, out))
+    let last: AudioNode = hp
+    if (m.lp) {
+      const lp = a.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.value = m.lp
+      last = hp.connect(lp)
+    }
+    last.connect(envelope(a, t, m.gain, m.decay, out))
     const mix = a.createGain()
     mix.gain.value = 3 / METAL_HZ.length // the high-pass leaves little of the squares: bring cymbals up to the drums
     mix.connect(hp)
@@ -269,7 +415,8 @@ export function playHit(pad: Pad, note: number, velocity: number) {
 }
 
 /** One bar of groove and a crash, so a preset can be heard in Setup. */
-export function previewPreset(preset = currentPreset()) {
+export async function previewPreset(preset = currentPreset()) {
+  await loadKit(preset)
   const a = drumAudio()
   const t0 = a.currentTime + 0.05
   const eighth = 60 / 110 / 2
