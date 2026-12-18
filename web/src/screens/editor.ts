@@ -2,10 +2,14 @@
 // articulation, double-click (double-tap) a note to remove it. Saves to the Mac; the old file is kept as .json.bak.
 
 import { saveJson } from '../api'
-import { ARTS, LIBRARY, PAD_NAME, barAt, beatMs, type Art, type Chart, type Pad } from '../chart'
+import { audio, loadTrack, unlockAudio } from '../audio'
+import { ARTS, LIBRARY, PAD_NAME, barAt, barMsOf, barStart, beatMs, chartLength, totalBars, type Art, type Chart, type Pad } from '../chart'
 import { History, addNote, movePad, noteAt, removeNote, setArt, type Grid } from '../edit'
+import { SongClock } from '../clock'
 import { canEdit } from '../editable'
 import type { SheetView } from '../sheet'
+import { metronomeOn, musicStartMs, visualMs } from '../stage'
+import { VideoMusic } from '../youtube'
 
 const PADS = Object.keys(PAD_NAME) as Pad[]
 const ART_NAME: Record<Art, string> = {
@@ -36,7 +40,12 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
         <button class="btn btn-primary" data-act="save">Save</button>
       </header>
       <div class="highway"></div>
+      <div class="editor-video"></div>
       <div class="editor-tools">
+        <button class="icon-btn" data-act="prev" aria-label="Previous bar" title="Previous bar (←)">${icon('<path d="M15 6l-6 6 6 6"/>')}</button>
+        <button class="btn" data-act="play" title="Play from here (Space)"></button>
+        <button class="btn" data-act="loop" title="Loop this bar (L)"></button>
+        <button class="icon-btn" data-act="next" aria-label="Next bar" title="Next bar (→)">${icon('<path d="M9 6l6 6-6 6"/>')}</button>
         <div class="segmented" role="group" aria-label="Grid">${GRIDS.map(([g, name]) => `<button data-grid="${g}">${name}</button>`).join('')}</div>
         <span class="editor-hint">Click to add · double-click to remove · click a note for pad and articulation</span>
       </div>
@@ -55,6 +64,54 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   let lastTap = { key: '', at: 0 }
   let current = bar // the bar being worked on (Tasks 9–10)
   let gone = false
+  const clock = new SongClock(chart.bpm)
+  const yt = chart.audio ? undefined : chart.youtube
+  const video = yt ? new VideoMusic($('.editor-video'), yt.id) : undefined
+  if (chart.audio) void loadTrack(chart.audio).then((b) => !gone && clock.setTrack(b, musicStartMs(chart)))
+  let loop: [number, number] | undefined // chart ms: loop start, loop end
+  const NONE: never[] = [] // no judgments in the editor; one array, so the sheet doesn't recolour every frame
+  let raf = 0
+
+  /** Starts a bar before `bar` so the metronome counts in. */
+  function play(fromBar: number, loopIt: boolean) {
+    const c = hist.now
+    loop = loopIt ? [barStart(c, fromBar), barStart(c, fromBar + 1)] : undefined
+    video?.unlock()
+    void unlockAudio().then(() => {
+      if (gone) return
+      clock.startFrom(Math.max(0, barStart(c, fromBar) - barMsOf(c)))
+      showTools()
+    })
+  }
+
+  function stop() {
+    clock.pause()
+    loop = undefined
+    showTools()
+  }
+
+  function goTo(n: number) {
+    current = Math.max(1, Math.min(totalBars(hist.now) + 1, n))
+    sheet?.scrollToBar(current)
+    showStatus()
+  }
+
+  function showTools() {
+    $('[data-act="play"]').textContent = clock.running && !loop ? 'Stop' : 'Play from here'
+    $('[data-act="loop"]').textContent = clock.running && loop ? 'Stop loop' : 'Loop bar'
+  }
+
+  function frame() {
+    raf = requestAnimationFrame(frame)
+    const t = clock.at()
+    video?.follow(clock.running ? (t - musicStartMs(chart)) / 1000 : null, clock.rate)
+    if (!clock.running) return
+    if (loop && t >= loop[1]) return clock.startFrom(loop[0])
+    if (!loop && t > chartLength(hist.now) + 1500) return stop()
+    clock.tickMetronome(t, loop ? loop[1] : Infinity, metronomeOn())
+    sheet?.draw(t + visualMs(), hist.now.notes, NONE)
+  }
+  raf = requestAnimationFrame(frame)
 
   const keyOf = (n: { time: number; pad: Pad }) => `${n.time}|${n.pad}`
   const selectedNote = () => selected && hist.now.notes.find((n) => n.time === selected!.time && n.pad === selected!.pad)
@@ -164,6 +221,10 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     const art = el.closest<HTMLElement>('[data-art]')?.dataset.art
     if (art !== undefined && n) return apply(setArt(hist.now, n.time, n.pad, (art || undefined) as Art | undefined))
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act
+    if (act === 'play') return clock.running && !loop ? stop() : play(current, false)
+    if (act === 'loop') return clock.running && loop ? stop() : play(current, true)
+    if (act === 'prev') return goTo(current - 1)
+    if (act === 'next') return goTo(current + 1)
     if (act === 'delete' && n) (selected = undefined), apply(removeNote(hist.now, n.time, n.pad))
     else if (act === 'undo') hist.undo() && redraw()
     else if (act === 'redo') hist.redo() && redraw()
@@ -178,6 +239,10 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     if (cmd && k === 's') return e.preventDefault(), void save()
     if (cmd || e.altKey) return
     if (e.key === 'Escape') return (brush = undefined), select(undefined)
+    if (e.key === 'ArrowLeft') return e.preventDefault(), goTo(current - 1)
+    if (e.key === 'ArrowRight') return e.preventDefault(), goTo(current + 1)
+    if (e.key === ' ') return e.preventDefault(), clock.running && !loop ? stop() : play(current, false)
+    if (k === 'l' && !e.shiftKey) return clock.running && loop ? stop() : play(current, true)
     const n = selectedNote()
     if (n && (e.key === 'Delete' || e.key === 'Backspace')) return e.preventDefault(), (selected = undefined), apply(removeNote(hist.now, n.time, n.pad))
     if (!(k in ART_KEY)) return
@@ -189,8 +254,13 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   addEventListener('resize', onResize)
 
   showStatus()
+  showTools()
   return () => {
     gone = true
+    cancelAnimationFrame(raf)
+    clock.stopTrack()
+    video?.destroy()
+    if (!clock.running) void audio().resume()
     removeEventListener('keydown', onKey)
     removeEventListener('resize', onResize)
     sheet?.destroy()

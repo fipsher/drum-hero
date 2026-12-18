@@ -39,7 +39,7 @@ Pressing back with unsaved changes asks "Discard changes?".
 
   - **Delete.**
 - **Shift + an articulation** arms it as a brush: every note clicked next gets it, until Esc.
-- **Keys (laptop):** ←/→ line, Space play from here, L loop bar, R record bar, ⌘Z undo, ⇧⌘Z redo, ⌘S save; while a note is selected, letters act on it instead (Esc deselects): O open, H half, P foot, A accent, G ghost, R rim, X xstick, F flam, B bell, K choke, N none, Delete.
+- **Keys (laptop):** ←/→ bar, Space play from here, L loop bar, R record bar, ⌘Z undo, ⇧⌘Z redo, ⌘S save; while a note is selected, letters act on it instead (Esc deselects): O open, H half, P foot, A accent, G ghost, R rim, X xstick, F flam, B bell, K choke, N none, Delete.
 - **Undo** keeps every edit since the editor opened.
 
 ## Play, loop, record
