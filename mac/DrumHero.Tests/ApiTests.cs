@@ -109,4 +109,18 @@ public class ApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsync("/api/songs/a.b", new StringContent(song))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsync("/api/songs/..%2Fdocs%2Fpadmap", new StringContent(song))).StatusCode);
     }
+
+    [Fact]
+    public async Task Saving_a_song_keeps_the_previous_version_as_bak()
+    {
+        var first = """{"id":"s","title":"S","genre":"x","bpm":100,"notes":[{"time":2400,"pad":"kick"}]}""";
+        var second = first.Replace("kick", "snare");
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.PutAsync("/api/songs/s", new StringContent(first))).StatusCode);
+        Assert.False(File.Exists(Path.Combine(_data, "songs", "s.json.bak")));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.PutAsync("/api/songs/s", new StringContent(second))).StatusCode);
+        Assert.Equal(first, File.ReadAllText(Path.Combine(_data, "songs", "s.json.bak")));
+        Assert.Equal(second, File.ReadAllText(Path.Combine(_data, "songs", "s.json")));
+        Assert.Equal(1, JsonDocument.Parse(await _http.GetStringAsync("/api/songs")).RootElement.GetArrayLength()); // the backup is no song
+    }
 }

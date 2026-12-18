@@ -72,7 +72,7 @@ public sealed partial class Store
     /// Song ids as the UI accepts them (`[\w-]{1,60}`): a bare file name, never a path.
     public static bool IsValidSongId(string id) => SongIdRegex().IsMatch(id);
 
-    /// Saves an imported song as `songs/<id>.json` (replacing one with that id), atomically, after checking it is JSON.
+    /// Saves a song as songs/<id>.json (replacing one with that id, whose old file becomes <id>.json.bak), atomically, after checking it is JSON.
     public void WriteSong(string id, string json)
     {
         if (!IsValidSongId(id)) throw new ArgumentException($"Bad song id: {id}", nameof(id));
@@ -80,6 +80,7 @@ public sealed partial class Store
         var path = Path.Combine(_songs, id + ".json");
         lock (_write)
         {
+            if (File.Exists(path)) File.Copy(path, path + ".bak", overwrite: true); // one undo for a bad save
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, json);
             File.Move(tmp, path, overwrite: true);
