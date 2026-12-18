@@ -5,7 +5,7 @@ import { saveJson } from '../api'
 import { audio, loadTrack, unlockAudio } from '../audio'
 import { ARTS, LIBRARY, PAD_NAME, barAt, barMsOf, barStart, beatMs, chartLength, totalBars, type Art, type Chart, type Pad } from '../chart'
 import { flagsOf, unflagBars } from '../flags'
-import { History, addNote, changedBars, movePad, noteAt, recordBar, removeNote, setArt, type Grid, type Hit } from '../edit'
+import { History, addNote, changedBars, movePad, noteAt, recordBar, recordTime, removeNote, setArt, type Grid, type Hit } from '../edit'
 import { SongClock } from '../clock'
 import { canEdit } from '../editable'
 import type { SheetView } from '../sheet'
@@ -132,7 +132,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
 
   const unbindPads = bindPads(screen, {
     onHit: (pad, perf) => {
-      if (rec && clock.running) rec.pass.push({ pad, time: clock.at(perf) - offsetMs() * clock.rate })
+      if (rec && clock.running) rec.pass.push({ pad, time: recordTime(clock.at(perf), offsetMs(), clock.rate) })
     },
     active: () => !!rec,
     onEscape: () => rec && finishRecord(),
@@ -322,6 +322,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     if (cmd && k === 'z') return e.preventDefault(), (e.shiftKey ? hist.redo() : hist.undo()) && redraw()
     if (cmd && k === 's') return e.preventDefault(), void save()
     if (cmd || e.altKey) return
+    if (rec && k === 'r' && !e.shiftKey) return e.repeat ? undefined : finishRecord() // R is not a pad key (KEYS in stage.ts)
     if (rec) return // the keys play pads while recording (bindPads); Esc stops
     if (e.key === 'Escape') return (brush = undefined), select(undefined)
     if (e.key === 'ArrowLeft') return e.preventDefault(), goTo(current - 1)

@@ -139,6 +139,11 @@ export class History {
 
 export type Hit = { time: number; pad: Pad }
 
+/** Song time of a recorded hit: the player's offset is removed the way the judge does (hit() in judge.ts). */
+export function recordTime(songMs: number, offsetMs: number, rate: number): number {
+  return songMs - offsetMs * rate
+}
+
 /** Replaces the notes in [start, end) with `hits` snapped to the grid (`step` ms per slot). A hit that snaps before
  *  the bar's first slot or onto `end` (the next bar) is dropped. Articulations are not recorded. */
 export function recordBar(c: Chart, start: number, end: number, hits: Hit[], step: number): Chart {

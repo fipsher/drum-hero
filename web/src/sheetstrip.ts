@@ -85,6 +85,8 @@ export class SheetStrip {
     this.view.addEventListener('pointerup', this.up)
     this.view.addEventListener('pointercancel', this.up)
     this.view.addEventListener('wheel', this.wheel, { passive: false })
+    this.view.addEventListener('gesturestart', this.gestureStart) // WebKit reports a trackpad pinch as gestures, not ctrl+wheel
+    this.view.addEventListener('gesturechange', this.gestureChange)
   }
 
   /** Loads the line map and the page images from the Mac. */
@@ -210,6 +212,21 @@ export class SheetStrip {
 
   private readonly up = (e: PointerEvent) => {
     this.pointers.delete(e.pointerId)
+  }
+
+  private gestureScale = 1
+
+  private readonly gestureStart = (e: Event) => {
+    e.preventDefault() // else the page itself zooms
+    this.gestureScale = 1
+  }
+
+  private readonly gestureChange = (e: Event) => {
+    e.preventDefault()
+    const g = e as Event & { scale: number; clientX: number; clientY: number }
+    const box = this.view.getBoundingClientRect()
+    this.zoomAt(g.clientX - box.left, g.clientY - box.top, g.scale / this.gestureScale)
+    this.gestureScale = g.scale
   }
 
   private readonly wheel = (e: WheelEvent) => {

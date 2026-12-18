@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { build, type Chart } from './chart'
-import { History, addNote, changedBars, movePad, noteAt, padAtLine, recordBar, removeNote, setArt, slotAt, type BarBox } from './edit'
+import { History, addNote, changedBars, movePad, noteAt, padAtLine, recordBar, recordTime, removeNote, setArt, slotAt, type BarBox } from './edit'
 
 // 120 BPM: beat 500 ms, bar 2000 ms; bar 1 starts at 2000 (one lead-in bar).
 const chart = (): Chart => build('t', 'T', 'x', 120, [{ kick: 'x...', snare: '..x.' }, {}])
@@ -142,5 +142,13 @@ describe('recordBar', () => {
 
   it('empties the bar when nothing was played', () => {
     expect(recordBar(c, 2000, 4000, [], 125).notes).toEqual([{ time: 1875, pad: 'hh' }, { time: 4000, pad: 'crash' }])
+  })
+})
+
+describe('recordTime', () => {
+  it('removes the offset like the judge, scaled by the rate', () => {
+    expect(recordTime(1000, 0, 1)).toBe(1000)
+    expect(recordTime(1000, 40, 1)).toBe(960)
+    expect(recordTime(1000, 40, 0.5)).toBe(980)
   })
 })

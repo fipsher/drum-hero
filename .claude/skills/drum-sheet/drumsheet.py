@@ -9,7 +9,7 @@
 
 Stdlib only; sync needs yt-dlp and ffmpeg on PATH.
 """
-import json, math, os, re, subprocess, sys
+import glob, json, math, os, re, subprocess, sys
 
 PADS = {"kick", "snare", "hh", "t1", "t2", "t3", "crash", "ride"}
 LEAD_IN_BARS = 1  # web/src/chart.ts: the first bar stays empty for the count-in
@@ -224,6 +224,8 @@ def save_pages(sheet_id, images, data):
     """Copies the sheet images to data/sheets/<id>/page-N.png (macOS sips converts any image to PNG)."""
     out = os.path.join(data, "sheets", sheet_id)
     os.makedirs(out, exist_ok=True)
+    for old in glob.glob(os.path.join(out, "page-*.png")):  # fewer images than last time must not leave stale pages
+        os.remove(old)
     for n, img in enumerate(images, 1):
         dst = os.path.join(out, f"page-{n}.png")
         subprocess.run(["sips", "-s", "format", "png", img, "--out", dst], check=True, capture_output=True)
