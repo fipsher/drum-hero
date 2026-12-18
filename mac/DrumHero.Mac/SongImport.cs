@@ -25,12 +25,15 @@ static partial class SongImport
         [51] = "ride", [53] = "ride", [59] = "ride",
     };
 
+    /// GM notes that say how a pad is played (chart `art`). Display only.
+    static readonly Dictionary<int, string> GmArt = new() { [46] = "open", [44] = "foot", [40] = "rim", [53] = "bell" };
+
     /// Two notes on one pad closer than this are one hit (e.g. closed + open hat together); the second could never be hit.
     const double SamePadMs = 25;
     static readonly FourBitNumber DrumChannel = (FourBitNumber)9; // MIDI channel 10
     static readonly Lock Gate = new();
 
-    public record Result(double Bpm, int ShiftMs, List<(int Time, string Pad)> Notes, int Unknown);
+    public record Result(double Bpm, int ShiftMs, List<(int Time, string Pad, string? Art)> Notes, int Unknown);
 
     /// The chart notes of a MIDI file. Times follow the file's tempo map, so tempo changes are exact.
     public static Result Convert(MidiFile file)
@@ -38,7 +41,7 @@ static partial class SongImport
         var tempo = file.GetTempoMap();
         // shortcut: one bpm per chart (metronome, bar numbers, stars); songs with tempo changes drift there. Upgrade: a tempo map in the chart.
         var bpm = Math.Clamp(Math.Round(tempo.GetTempoAtTime(new MidiTimeSpan(0)).BeatsPerMinute, 2), 30, 300);
-        var notes = new List<(int Time, string Pad)>();
+        var notes = new List<(int Time, string Pad, string? Art)>();
         var last = new Dictionary<string, double>();
         var unknown = 0;
         foreach (var n in file.GetNotes().Where(n => n.Channel == DrumChannel).OrderBy(n => n.Time))
@@ -47,12 +50,12 @@ static partial class SongImport
             var ms = n.TimeAs<MetricTimeSpan>(tempo).TotalMicroseconds / 1000.0;
             if (last.TryGetValue(pad, out var prev) && ms - prev < SamePadMs) continue;
             last[pad] = ms;
-            notes.Add(((int)Math.Round(ms), pad));
+            notes.Add(((int)Math.Round(ms), pad, GmArt.GetValueOrDefault(n.NoteNumber)));
         }
         // The count-in needs one empty bar. Shift by a whole bar so the metronome stays on the song's beat.
         var barMs = 4 * 60000 / bpm;
         var shift = notes.Count > 0 && notes[0].Time < barMs ? (int)Math.Round(barMs) : 0;
-        return new Result(bpm, shift, notes.Select(n => (n.Time + shift, n.Pad)).ToList(), unknown);
+        return new Result(bpm, shift, notes.Select(n => (n.Time + shift, n.Pad, n.Art)).ToList(), unknown);
     }
 
     /// Converts every .mid whose chart is missing or stale (the .mid or its audio changed). Keeps a title or genre edited in the chart.
@@ -81,6 +84,11 @@ static partial class SongImport
 
         var old = File.Exists(chartPath) ? JsonNode.Parse(File.ReadAllText(chartPath)) as JsonObject : null;
         if (old is not null && (string?)old["midi"] == stamp && (string?)old["audio"] == audio) return;
+        if ((bool?)old?["edited"] == true)
+        {
+            log.LogInformation("{File} changed, but {Chart} was edited in the app: not rebuilt. Delete it to re-import.", Path.GetFileName(mid), Path.GetFileName(chartPath));
+            return;
+        }
 
         var r = Convert(MidiFile.Read(mid));
         if (r.Notes.Count == 0)
@@ -97,7 +105,12 @@ static partial class SongImport
             ["audio"] = audio,
             ["audioStartMs"] = r.ShiftMs, // the .mid and the audio both start at 0; the shift moved the notes, so move the audio too
             ["midi"] = stamp,
-            ["notes"] = new JsonArray(r.Notes.Select(n => (JsonNode)new JsonObject { ["time"] = n.Time, ["pad"] = n.Pad }).ToArray()),
+            ["notes"] = new JsonArray(r.Notes.Select(n =>
+            {
+                var note = new JsonObject { ["time"] = n.Time, ["pad"] = n.Pad };
+                if (n.Art is not null) note["art"] = n.Art;
+                return (JsonNode)note;
+            }).ToArray()),
         };
         var tmp = chartPath + ".tmp";
         File.WriteAllText(tmp, chart.ToJsonString());

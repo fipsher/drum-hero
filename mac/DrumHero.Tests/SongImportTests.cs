@@ -49,8 +49,47 @@ public class SongImportTests
         Assert.Equal(2000, r.ShiftMs); // first note at 0: one bar moved in for the count-in
         Assert.Equal(1, r.Unknown);
         Assert.Equal(
-            new[] { (2000, "hh"), (2000, "kick"), (2500, "snare"), (4000, "kick") },
-            r.Notes.OrderBy(n => n.Time).ThenBy(n => n.Pad));
+            new (int, string, string?)[] { (2000, "hh", null), (2000, "kick", null), (2500, "snare", null), (4000, "kick", null) },
+            r.Notes.OrderBy(n => n.Time).ThenBy(n => n.Pad)); // 42 comes before 46 at 0: the closed hat is the one kept
+    }
+
+    [Fact]
+    public void Keeps_the_articulations_the_file_spells_out()
+    {
+        var r = SongImport.Convert(File([
+            (0, new SetTempoEvent(500_000)),
+            ..Hit(0, 46), ..Hit(480, 44), ..Hit(960, 40), ..Hit(1440, 53), ..Hit(1920, 38),
+        ]));
+        Assert.Equal(
+            new (int, string, string?)[] { (2000, "hh", "open"), (2500, "hh", "foot"), (3000, "snare", "rim"), (3500, "ride", "bell"), (4000, "snare", null) },
+            r.Notes);
+    }
+
+    [Fact]
+    public void Leaves_a_song_edited_in_the_app_alone_when_its_mid_changes()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var mid = Path.Combine(dir, "a.mid");
+            Song().Write(mid);
+            SongImport.Run(dir, NullLogger.Instance);
+            var path = Path.Combine(dir, "a.json");
+            var chart = JsonNode.Parse(System.IO.File.ReadAllText(path))!.AsObject();
+            chart["edited"] = true;
+            chart["notes"] = new JsonArray(new JsonObject { ["time"] = 4000, ["pad"] = "t1" });
+            System.IO.File.WriteAllText(path, chart.ToJsonString());
+
+            File([(0, new SetTempoEvent(500_000)), ..Hit(0, 38), ..Hit(960, 38)]).Write(mid, overwriteFile: true);
+            SongImport.Run(dir, NullLogger.Instance);
+
+            var notes = JsonNode.Parse(System.IO.File.ReadAllText(path))!["notes"]!.AsArray();
+            Assert.Equal("t1", (string?)Assert.Single(notes)!["pad"]);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]

@@ -77,6 +77,8 @@ Optional: `"edited": true`, set when the song is saved from the editor. The MIDI
 Drop `<name>.mid` (and `<name>.mp3|m4a|wav|aac`, same name) into `songs/`, then refresh the page. The Mac app writes `<name>.json`:
 
 - Notes from the General MIDI drum channel (10) only, mapped by the GM drum map (35/36 kick, 37–40 snare, 41/43 t3, 45/47 t2, 48/50 t1, 42/44/46 hh, 49/52/55/57 crash, 51/53/59 ride); other notes are dropped. One pad hit twice within 25 ms counts once.
+- 46 → hi-hat `open`, 44 → hi-hat `foot`, 40 → snare `rim`, 53 → ride `bell` (`art`).
 - Times follow the file's tempo map. `bpm` is the first tempo (the metronome and bar numbers assume it stays).
 - If the first note is in bar 1, everything moves one bar later for the count-in, and `audioStartMs` moves the audio with it (the .mid and the audio are assumed to start together).
 - `id` from the file name, `title` the file name, `genre` `"Imported"`. Edit `title` and `genre` in the json: a re-import keeps them. `midi` records which .mid it came from: the chart is rebuilt when the .mid or its audio file changes.
+- A chart with `"edited": true` (saved from the editor) is never rebuilt, even when the .mid changes. Delete the json to re-import.
