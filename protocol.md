@@ -65,6 +65,8 @@ Docs in use:
 
 Optional: `"audio": "My Song.m4a"` (a file in `songs/`) and `"audioStartMs": 2000`, the chart ms where the audio file's start plays. The UI fetches and decodes it before play starts and plays it on the song clock; tempo below 100% also lowers the pitch.
 
+Optional: `"youtube": { "id": "<11-char video id>", "startMs": -4000 }`, a YouTube video as the music when there is no `audio`. `startMs` is the chart ms where the video's 0:00 plays (negative: the video starts before the chart, e.g. to skip an intro). The UI embeds it with the official IFrame Player API in a visible 200×200 player (YouTube's minimum; ads are not blocked), starts it from the Start tap (iOS), and steers it to the song clock: pause with the song, seek when it is off by more than 150 ms, `setPlaybackRate` for the tempo (YouTube keeps the pitch). If YouTube can't play a tempo, the video waits until the tempo is one it can. The `song-offsets` nudge applies to it too.
+
 ### MIDI import (`songs/<name>.mid`)
 
 Drop `<name>.mid` (and `<name>.mp3|m4a|wav|aac`, same name) into `songs/`, then refresh the page. The Mac app writes `<name>.json`:

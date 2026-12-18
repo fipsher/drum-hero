@@ -1,9 +1,10 @@
 // Play: a whole song. Highway on a canvas, HUD and menus in DOM. Ends on the Results screen.
 
 import { audio, loadTrack, unlockAudio } from '../audio'
-import { barAt, chartLength, totalBars, type Chart, type Pad } from '../chart'
+import { barAt, chartLength, playStartMs, totalBars, type Chart, type Pad } from '../chart'
 import { SongClock, stepTempo } from '../clock'
 import { Judge } from '../judge'
+import { VideoMusic } from '../youtube'
 import { setLastRun } from '../run'
 import { SECTION_BARS } from '../summary'
 import {
@@ -59,10 +60,16 @@ export function playScreen(root: HTMLElement, chart: Chart) {
             <div class="setting" id="music-row" hidden>
               <span>Music <small>music late → −</small></span>
               <div class="stepper">
+                <button data-set="music-1000" aria-label="Music 1 second earlier">«</button>
                 <button data-set="music-10" aria-label="Music 10 ms earlier">−</button>
                 <output id="music"></output>
                 <button data-set="music+10" aria-label="Music 10 ms later">+</button>
+                <button data-set="music+1000" aria-label="Music 1 second later">»</button>
               </div>
+            </div>
+            <div class="setting" id="video-sync" hidden>
+              <span>Line up the video <small>Play the video above to the first drum hit, pause it, then tap</small></span>
+              <button class="btn" data-act="sync-video">Drums start here</button>
             </div>
           </div>
           <button class="btn btn-primary" data-act="primary"></button>
@@ -88,8 +95,12 @@ export function playScreen(root: HTMLElement, chart: Chart) {
   let state: 'ready' | 'playing' | 'paused' = 'ready'
   let judgmentUntil = 0
   let mac = false
-  let loading = !!chart.audio // the song's audio is fetched and decoded before play starts
+  // Music: the song's audio file, else its YouTube video. Either is loaded before play starts.
+  const yt = chart.audio ? undefined : chart.youtube
+  const video = yt ? new VideoMusic(screen.querySelector<HTMLElement>('.highway')!.appendChild(document.createElement('div')), yt.id) : undefined
+  let loading = !!chart.audio || !!video
   let track: AudioBuffer | undefined
+  let videoOk = false
   let gone = false
 
   const bpmNow = () => Math.round(chart.bpm * clock.rate)
@@ -99,7 +110,7 @@ export function playScreen(root: HTMLElement, chart: Chart) {
     if (loading) return
     judge = new Judge(chart.notes, offsetMs())
     judge.rate = clock.rate
-    clock.startFrom(0)
+    clock.startFrom(playStartMs(chart))
     $('#judgment').textContent = ''
     setState('playing')
     updateHud()
@@ -121,7 +132,8 @@ export function playScreen(root: HTMLElement, chart: Chart) {
     const bar = barNow(clock.at())
     const from = Math.max(1, Math.min(bar, bars - SECTION_BARS + 1))
     $('#sheet-title').textContent = s === 'ready' ? chart.title : 'Paused'
-    const music = !chart.audio ? '' : loading ? ' · loading the music…' : track ? ' · with music' : ' · music file not found, playing without it'
+    const music = !chart.audio && !video ? '' : loading ? ' · loading the music…'
+      : track || videoOk ? ' · with music' : ' · music not available, playing without it'
     $('#sheet-text').textContent =
       s === 'ready'
         ? `${chart.bpm} BPM · one bar of clicks before the first note${music}`
@@ -132,6 +144,9 @@ export function playScreen(root: HTMLElement, chart: Chart) {
     $<HTMLAnchorElement>('#practice').href = `#/practice/${encodeURIComponent(chart.id)}/${from}`
     $('#practice-text').textContent = `Loop bars ${from}–${from + SECTION_BARS - 1}, slow down, wait for hits`
     showSettings()
+    // YouTube's player must not be covered: start the sheet below it (it scrolls if that leaves too little room).
+    const player = video && screen.querySelector('.highway iframe')
+    sheet.style.paddingTop = player ? `${player.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + 8}px` : ''
     $<HTMLButtonElement>('[data-act="primary"]').focus()
   }
 
@@ -144,7 +159,8 @@ export function playScreen(root: HTMLElement, chart: Chart) {
     $('#metronome').textContent = metronomeOn() ? 'On' : 'Off'
     $('#metronome').setAttribute('aria-pressed', String(metronomeOn()))
     $('#offset').textContent = `${signed(offsetMs())} ms`
-    $('#music-row').hidden = !track
+    $('#music-row').hidden = !track && !videoOk
+    $('#video-sync').hidden = !videoOk
     $('#music').textContent = `${signed(musicOffsetMs(chart.id))} ms`
     const net = mac && latencyText() ? ` · ${latencyText()}` : ''
     $('#foot').textContent = `${mac ? 'Mac connected: play the kit' : 'No Mac: tap the pads or use the keys'}${net} · offset ${signed(offsetMs())} ms`
@@ -165,6 +181,7 @@ export function playScreen(root: HTMLElement, chart: Chart) {
       judge.rate = rate
     }
     showSettings()
+    if (video && !video.rateOk) $('#sheet-text').textContent = `YouTube can't play at ${Math.round(clock.rate * 100)}%: the video waits until you go back to a speed it has.`
   }
 
   function updateHud() {
@@ -184,6 +201,7 @@ export function playScreen(root: HTMLElement, chart: Chart) {
   function frame() {
     raf = requestAnimationFrame(frame)
     const t = clock.at()
+    video?.follow(state === 'playing' ? (t - musicStartMs(chart)) / 1000 : null, clock.rate)
     if (state === 'playing') {
       clock.tickMetronome(t, endMs, metronomeOn())
       const missed = judge.expire(t - lateGraceMs() * clock.rate)
@@ -208,9 +226,15 @@ export function playScreen(root: HTMLElement, chart: Chart) {
     if (set) return changeSetting(set)
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act
     if (act === 'pause' && state === 'playing') setState('paused')
-    else if (act === 'restart') void unlockAudio().then(start)
+    else if (act === 'restart') video?.unlock(), void unlockAudio().then(start)
     else if (act === 'end') finish()
-    else if (act === 'primary') void unlockAudio().then(() => (state === 'paused' ? setState('playing') : start()))
+    else if (act === 'sync-video' && video) {
+      // The video's current moment = the chart's first note: solve the offset for it.
+      setMusicOffsetMs(chart.id, Math.round(chart.notes[0].time - video.time() * 1000 - (chart.youtube?.startMs ?? 0)))
+      showSettings()
+      $('#sheet-text').textContent = `Drums start at ${video.time().toFixed(1)} s in the video. Start, then fine-tune with − and + if needed.`
+    }
+    else if (act === 'primary') video?.unlock(), void unlockAudio().then(() => (state === 'paused' ? setState('playing') : start()))
     else if (el.closest('#practice')) void audio().resume()
   })
   const onHide = () => document.hidden && state === 'playing' && setState('paused')
@@ -219,19 +243,22 @@ export function playScreen(root: HTMLElement, chart: Chart) {
   updateHud()
   let raf = requestAnimationFrame(frame)
   setState('ready')
-  void (chart.audio ? loadTrack(chart.audio) : Promise.resolve(undefined)).then((buffer) => {
+  void Promise.all([chart.audio ? loadTrack(chart.audio) : undefined, video?.ready]).then(([buffer, ok]) => {
     if (gone) return
     track = buffer
+    videoOk = !!ok
     loading = false
     clock.setTrack(track, musicStartMs(chart))
     // Started from the Songs tap, audio is already unlocked: begin at once. Otherwise ask for a tap first.
-    if (audio().state === 'running') start()
+    // A video always waits for the Start tap: iOS only starts its sound from one.
+    if (audio().state === 'running' && !videoOk) start()
     else setState('ready')
   })
 
   return () => {
     gone = true
     clock.stopTrack()
+    video?.destroy()
     cancelAnimationFrame(raf)
     unbind()
     document.removeEventListener('visibilitychange', onHide)

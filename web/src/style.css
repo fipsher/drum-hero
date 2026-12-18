@@ -302,3 +302,10 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 .check div { display: flex; justify-content: space-between; padding: 16px; font-size: 15px; }
 .check div + div { border-top: 1px solid var(--surface-2); }
 .check span { color: var(--soft); }
+
+/* YouTube music: the player must stay visible and at least 200×200 (YouTube's terms). Top corner, where notes are still far off. */
+.highway > iframe { position: absolute; top: 8px; right: 8px; width: 200px; height: 200px; border: 0; border-radius: 10px; z-index: 2; }
+/* Music row has four buttons: a narrower value keeps it on one line on a phone. */
+#music-row .stepper output { min-width: 72px; }
+#music-row .stepper { gap: 2px; }
+.sheet-wrap .sheet { max-height: 100%; overflow-y: auto; }

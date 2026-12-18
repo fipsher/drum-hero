@@ -41,7 +41,7 @@ function localProgress(): Progress {
 /** Merges the Mac's copy in (best of both) and sends back anything only this device had. */
 // Per-song music offset (ms, + = music later): lines the audio file up with the chart. A property of the files, not the device, so it lives on the Mac.
 let songOffsets: Record<string, number> = {}
-export const musicStartMs = (c: Chart) => (c.audioStartMs ?? 0) + (songOffsets[c.id] ?? 0)
+export const musicStartMs = (c: Chart) => ((c.audio ? c.audioStartMs : c.youtube?.startMs) ?? 0) + (songOffsets[c.id] ?? 0)
 export const musicOffsetMs = (id: string) => songOffsets[id] ?? 0
 export function setMusicOffsetMs(id: string, ms: number) {
   songOffsets = { ...songOffsets, [id]: ms }

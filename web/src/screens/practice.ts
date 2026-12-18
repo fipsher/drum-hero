@@ -1,6 +1,7 @@
 // Practice: loop a few bars of a song, slower, with wait mode and auto speed-up.
 
 import { loadTrack, unlockAudio } from '../audio'
+import { VideoMusic } from '../youtube'
 import { barMsOf, barStart, isGroove, totalBars, type Chart, type Pad } from '../chart'
 import { SongClock, TEMPO_STEPS, stepTempo } from '../clock'
 import { padIcon } from '../icons'
@@ -74,7 +75,9 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   let judgmentUntil = 0
   let gone = false
   // The song's audio is fetched and decoded before the first loop. unlockAudio() first: it must run inside the tap.
-  const loaded = (chart.audio ? loadTrack(chart.audio) : Promise.resolve(undefined)).then((b) => clock.setTrack(b, musicStartMs(chart)))
+  const yt = chart.audio ? undefined : chart.youtube // the audio file wins when a song has both
+  const video = yt ? new VideoMusic(screen.querySelector<HTMLElement>('.highway')!.appendChild(document.createElement('div')), yt.id) : undefined
+  const loaded = Promise.all([chart.audio ? loadTrack(chart.audio) : undefined, video?.ready]).then(([b]) => clock.setTrack(b, musicStartMs(chart)))
   const ready = () => Promise.all([unlockAudio(), loaded])
 
   const loopStart = () => barStart(chart, from)
@@ -106,7 +109,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   }
 
   function setPaused(p: boolean) {
-    if (loop === 0) return void ready().then(() => !gone && loop === 0 && startLoop()) // first ▶: needs the tap to start audio on iOS
+    if (loop === 0) return video?.unlock(), void ready().then(() => !gone && loop === 0 && startLoop()) // first ▶: needs the tap to start audio on iOS
     paused = p
     if (p) clock.pause()
     else if (!waitFor.length) clock.resume()
@@ -161,6 +164,7 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   function frame() {
     raf = requestAnimationFrame(frame)
     const t = clock.at()
+    video?.follow(clock.running ? (t - musicStartMs(chart)) / 1000 : null, clock.rate)
     if (clock.running) {
       clock.tickMetronome(t, loopEnd(), metronomeOn())
       if (aids.wait) {
@@ -225,11 +229,14 @@ export function practiceScreen(root: HTMLElement, chart: Chart, fromBar: number)
   let raf = requestAnimationFrame(frame)
   show()
   if (chart.audio) toast('Loading the music…')
-  void ready().then(() => !gone && loop === 0 && startLoop()) // runs at once when the tap that got here unlocked audio
+  // Runs at once when the tap that got here unlocked audio. A video waits for ▶: iOS only starts its sound from a tap.
+  if (video) toast('Tap ▶ to start with the video')
+  else void ready().then(() => !gone && loop === 0 && startLoop())
 
   return () => {
     gone = true
     clock.stopTrack()
+    video?.destroy()
     cancelAnimationFrame(raf)
     unbind()
     document.removeEventListener('visibilitychange', onHide)

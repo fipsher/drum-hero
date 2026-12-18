@@ -13,6 +13,7 @@ export type Chart = {
   notes: Note[] // sorted by time
   audio?: string // file name in the Mac's songs folder, served at /api/songs/audio/<file>
   audioStartMs?: number // chart ms where the audio file's start plays
+  youtube?: { id: string; startMs: number } // a YouTube video as the music (used when there is no `audio`); startMs: chart ms where video 0:00 plays
 }
 
 /** Lanes left to right, as on the kit. Kick has no lane: it is a bar across all of them. */
@@ -139,12 +140,16 @@ export function parseChart(x: unknown): Chart | undefined {
     Array.isArray(c.notes) && c.notes.length > 0 && c.notes.length <= 50000 &&
     c.notes.every((n) => typeof n?.time === 'number' && Number.isFinite(n.time) && n.time >= 0 && PADS.has(n.pad)) &&
     (c.audio == null || (typeof c.audio === 'string' && /^[^/\\.][^/\\]{0,199}\.(mp3|m4a|wav|aac)$/i.test(c.audio))) &&
-    (c.audioStartMs == null || (typeof c.audioStartMs === 'number' && Math.abs(c.audioStartMs) <= 600_000))
+    (c.audioStartMs == null || (typeof c.audioStartMs === 'number' && Math.abs(c.audioStartMs) <= 600_000)) &&
+    (c.youtube == null ||
+      (typeof c.youtube === 'object' && typeof c.youtube.id === 'string' && /^[\w-]{11}$/.test(c.youtube.id) &&
+        (c.youtube.startMs == null || (typeof c.youtube.startMs === 'number' && Math.abs(c.youtube.startMs) <= 600_000))))
   if (!ok) return undefined
   return {
     id: c.id!, title: c.title!, genre: c.genre || 'Other', bpm: c.bpm!,
     notes: c.notes!.map((n) => ({ time: n.time, pad: n.pad })).sort((a, b) => a.time - b.time),
     ...(typeof c.audio === 'string' ? { audio: c.audio, audioStartMs: c.audioStartMs ?? 0 } : {}),
+    ...(c.youtube ? { youtube: { id: c.youtube.id, startMs: c.youtube.startMs ?? 0 } } : {}),
   }
 }
 
@@ -158,6 +163,10 @@ export const findChart = (id: string) => [...LIBRARY, ...GROOVES].find((c) => c.
 export const isGroove = (c: Chart) => GROOVES.includes(c)
 
 export const barMsOf = (c: Chart) => beatMs(c.bpm) * 4
+
+/** Where Play starts: about `leadMs` before the first note, on a bar line, so a long empty intro isn't sat through. */
+export const playStartMs = (c: Chart, leadMs = 5000) =>
+  Math.max(0, Math.floor(((c.notes[0]?.time ?? 0) - leadMs) / barMsOf(c)) * barMsOf(c))
 
 /** Bar number (1-based, lead-in excluded) at chart time `ms`. +1 ms: note times are rounded, so a downbeat can sit just before its bar. */
 export const barAt = (c: Chart, ms: number) => Math.floor((ms + 1) / barMsOf(c)) - LEAD_IN_BARS + 1
