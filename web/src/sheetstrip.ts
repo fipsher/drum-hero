@@ -2,6 +2,7 @@
 // and an optional line map, so the strip shows the staff line with the bar being edited.
 
 import { getJson, putBlob } from './api'
+import { tell } from './dialog'
 
 /** A staff line on a sheet page: its box in page pixels and the sheet's bar numbers on it. */
 export type SheetLine = { page: number; x: number; y: number; w: number; h: number; firstBar: number; lastBar: number }
@@ -182,7 +183,7 @@ export class SheetStrip {
     let next = this.imgs.length + 1
     for (const f of files) {
       const ok = await toPng(f).then((png) => putBlob(sheetPath(this.id, `page-${next}.png`), png)).catch(() => false)
-      if (!ok) return alert(`The Mac couldn't save ${f.name}. Images up to 10 MB work; check that the Mac app is running.`)
+      if (!ok) return void tell(`The Mac couldn't save ${f.name}. Images up to 10 MB work; check that the Mac app is running.`)
       next++
     }
     if (!this.gone) await this.load()

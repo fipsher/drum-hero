@@ -12,6 +12,7 @@ import type { SheetView } from '../sheet'
 import { bindPads, metronomeOn, musicStartMs, offsetMs, visualMs } from '../stage'
 import { VideoMusic } from '../youtube'
 import { SheetStrip } from '../sheetstrip'
+import { ask, tell } from '../dialog'
 
 const PADS = Object.keys(PAD_NAME) as Pad[]
 const ART_NAME: Record<Art, string> = {
@@ -237,7 +238,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
       const before = LIBRARY.find((c) => c.id === chart.id) ?? chart
       const after: Chart = { ...hist.now, edited: true }
       if (!(await saveJson(`songs/${encodeURIComponent(after.id)}`, after)))
-        return alert("The Mac couldn't save the song. Check that the Mac app is running, then save again.")
+        return void tell("The Mac couldn't save the song. Check that the Mac app is running, then save again.")
       const i = LIBRARY.findIndex((c) => c.id === after.id)
       if (i >= 0) LIBRARY[i] = after
       hist.markSaved()
@@ -313,7 +314,10 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     else if (act === 'undo') hist.undo() && redraw()
     else if (act === 'redo') hist.redo() && redraw()
     else if (act === 'save') void save()
-    else if (act === 'back' && hist.dirty && !confirm('Discard changes?')) e.preventDefault()
+    else if (act === 'back' && hist.dirty) {
+      e.preventDefault()
+      void ask('Discard your changes to this song?', 'Discard', 'Keep editing').then((yes) => yes && (location.hash = '#/songs'))
+    }
   })
 
   const onKey = (e: KeyboardEvent) => {

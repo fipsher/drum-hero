@@ -9,6 +9,7 @@ import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
 import { stars, starText } from '../difficulty'
 import { tabBar } from '../nav'
+import { ask, tell } from '../dialog'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`
@@ -96,11 +97,11 @@ export function songsScreen(root: HTMLElement) {
     const file = fileInput.files?.[0]
     fileInput.value = '' // picking the same file again must fire change again
     if (!file) return
-    if (file.size > MAX_FILE) return alert('This file is too big for a song (over 4 MB).')
+    if (file.size > MAX_FILE) return void tell('This file is too big for a song (over 4 MB).')
     const chart = readSongFile(await file.text(), isBuiltIn)
-    if (typeof chart === 'string') return alert(chart)
+    if (typeof chart === 'string') return void tell(chart)
     const i = songs.findIndex((s) => s.id === chart.id)
-    if (i >= 0 && !confirm(`Replace "${songs[i].title}" with the song in this file?`)) return
+    if (i >= 0 && !(await ask(`Replace "${songs[i].title}" with the song in this file?`, 'Replace', 'Cancel'))) return
     const saved = await saveJson(`songs/${encodeURIComponent(chart.id)}`, chart)
     if (i >= 0) songs[i] = chart
     else songs.push(chart)
@@ -112,7 +113,7 @@ export function songsScreen(root: HTMLElement) {
     render()
     root.querySelector(`[data-song="${CSS.escape(chart.id)}"]`)?.scrollIntoView({ block: 'center' })
     if (!saved)
-      alert(hasBackend()
+      void tell(hasBackend()
         ? `The Mac couldn't save "${chart.title}". It's in the list for this visit only; try Import again.`
         : `"${chart.title}" is in the list for this visit only: the Mac isn't connected, so it can't be saved. Open the game from the Mac to keep it.`)
   })
