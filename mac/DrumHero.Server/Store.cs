@@ -3,14 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace DrumHero.Server;
 
-/// Storage: plain JSON files in a data folder. `docs/<name>.json` for settings and progress,
-/// `songs/*.json` for charts. Both the Mac app (in-process) and the UI (over /api) use it.
+/// Storage: plain files in a data folder. `docs/<name>.json` for settings and progress,
+/// `songs/*.json` for charts, `sheets/<id>/` for a song's original sheet. Both the Mac app (in-process) and the UI (over /api) use it.
 public sealed partial class Store
 {
     public const int MaxBytes = 1 << 20;
     public const int MaxSongBytes = 4 << 20; // a long song is a few thousand notes
     readonly string _docs;
     readonly string _songs;
+    readonly string _sheets;
     readonly Lock _write = new();
 
     /// Raised after a doc is written, with its name.
@@ -30,6 +31,7 @@ public sealed partial class Store
         DataDir = dataDir;
         _docs = Directory.CreateDirectory(Path.Combine(dataDir, "docs")).FullName;
         _songs = Directory.CreateDirectory(Path.Combine(dataDir, "songs")).FullName;
+        _sheets = Directory.CreateDirectory(Path.Combine(dataDir, "sheets")).FullName;
     }
 
     public string DataDir { get; }
@@ -42,6 +44,38 @@ public sealed partial class Store
             return null;
         var path = Path.Combine(_songs, file);
         return File.Exists(path) ? path : null;
+    }
+
+    public const int MaxSheetBytes = 10 << 20; // one screenshot of a sheet page
+
+    /// Files a sheet folder serves, by extension.
+    public static readonly IReadOnlyDictionary<string, string> SheetTypes = new Dictionary<string, string>
+    {
+        [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".webp"] = "image/webp", [".json"] = "application/json",
+    };
+
+    /// An image name in a sheet folder (`page-1.png`): plain name, image extension. Comes from the network.
+    public static bool IsSheetImage(string file) => SheetImageRegex().IsMatch(file);
+
+    /// Full path of `sheets/<id>/<file>` (lines.json or an image), or null.
+    public string? SheetPath(string id, string file)
+    {
+        if (!IsValidSongId(id) || (file != "lines.json" && !IsSheetImage(file))) return null;
+        var path = Path.Combine(_sheets, id, file);
+        return File.Exists(path) ? path : null;
+    }
+
+    /// Saves an image into `sheets/<id>/`, atomically. The UI's Add sheet image uses it.
+    public void WriteSheetImage(string id, string file, byte[] bytes)
+    {
+        if (!IsValidSongId(id) || !IsSheetImage(file)) throw new ArgumentException($"Bad sheet file: {id}/{file}");
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(_sheets, id)).FullName, file);
+        lock (_write)
+        {
+            var tmp = path + ".tmp";
+            File.WriteAllBytes(tmp, bytes);
+            File.Move(tmp, path, overwrite: true);
+        }
     }
 
     /// Lowercase letters, digits and dashes only: a name never becomes a path outside the data folder.
@@ -112,4 +146,7 @@ public sealed partial class Store
 
     [GeneratedRegex("^[a-z0-9-]{1,40}$")]
     private static partial Regex NameRegex();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_-]{1,60}\.(png|jpg|jpeg|webp)$")]
+    private static partial Regex SheetImageRegex();
 }

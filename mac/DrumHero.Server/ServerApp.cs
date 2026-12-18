@@ -91,6 +91,20 @@ public static class ServerApp
             store.AudioPath(file) is { } path
                 ? Results.File(path, Store.AudioTypes[Path.GetExtension(path).ToLowerInvariant()], enableRangeProcessing: true)
                 : Results.NotFound());
+        app.MapGet("/api/sheets/{id}/{file}", (string id, string file, Store store) =>
+            store.SheetPath(id, file) is { } path
+                ? Results.File(path, Store.SheetTypes[Path.GetExtension(path).ToLowerInvariant()])
+                : Results.NotFound());
+        app.MapPut("/api/sheets/{id}/{file}", async (string id, string file, HttpRequest request, Store store) =>
+        {
+            if (!Store.IsValidSongId(id) || !Store.IsSheetImage(file)) return Results.BadRequest();
+            if (request.ContentLength > Store.MaxSheetBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            using var body = new MemoryStream();
+            await request.Body.CopyToAsync(body, request.HttpContext.RequestAborted);
+            if (body.Length > Store.MaxSheetBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            store.WriteSheetImage(id, file, body.ToArray());
+            return Results.NoContent();
+        });
 
         return app;
     }

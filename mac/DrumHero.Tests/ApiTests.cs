@@ -123,4 +123,33 @@ public class ApiTests : IAsyncLifetime
         Assert.Equal(second, File.ReadAllText(Path.Combine(_data, "songs", "s.json")));
         Assert.Equal(1, JsonDocument.Parse(await _http.GetStringAsync("/api/songs")).RootElement.GetArrayLength()); // the backup is no song
     }
+
+    [Fact]
+    public async Task Sheet_images_round_trip_and_lines_json_is_served()
+    {
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3 };
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/sheets/s/lines.json")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.PutAsync("/api/sheets/s/page-1.png", new ByteArrayContent(png))).StatusCode);
+        var got = await _http.GetAsync("/api/sheets/s/page-1.png");
+        Assert.Equal("image/png", got.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(png, await got.Content.ReadAsByteArrayAsync());
+        Assert.True(File.Exists(Path.Combine(_data, "sheets", "s", "page-1.png")));
+
+        File.WriteAllText(Path.Combine(_data, "sheets", "s", "lines.json"), "[]"); // the skill writes it
+        Assert.Equal("[]", await _http.GetStringAsync("/api/sheets/s/lines.json"));
+    }
+
+    [Fact]
+    public async Task Sheet_calls_reject_bad_names_and_big_images()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsync("/api/sheets/s/lines.json", new StringContent("[]"))).StatusCode); // only images are uploaded
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsync("/api/sheets/s/page.gif", new ByteArrayContent([1]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _http.PutAsync("/api/sheets/a.b/page-1.png", new ByteArrayContent([1]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/sheets/s/..%2F..%2Fdocs%2Fprogress.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/api/sheets/s/notes.txt")).StatusCode);
+        var big = await _http.PutAsync("/api/sheets/s/page-1.png", new ByteArrayContent(new byte[Store.MaxSheetBytes + 1]));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big.StatusCode);
+        Assert.False(Directory.Exists(Path.Combine(_data, "sheets", "s")));
+    }
 }

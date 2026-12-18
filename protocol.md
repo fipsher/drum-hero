@@ -46,6 +46,8 @@ Off the hit path; the UI loads what it needs before play starts.
 | `GET /api/songs` | Array of every `songs/*.json` that parses. The UI checks each chart's shape and skips bad ones. Before listing, the Mac app converts new or changed `songs/*.mid` (below). |
 | `PUT /api/songs/{id}` | Saves an imported song as `songs/<id>.json`, replacing one with that id (body: the chart JSON, ≤ 4 MB; 400 if not JSON or `id` isn't `[A-Za-z0-9_-]{1,60}`). Written atomically. The UI checks the chart's shape before sending; the Songs page's Import button uses it. The previous file, if any, is kept as songs/<id>.json.bak (one backup). |
 | `GET /api/songs/audio/{file}` | A song's audio file from `songs/`: a bare file name, `.mp3` `.m4a` `.wav` `.aac` only; 404 otherwise. Range requests work. |
+| `GET /api/sheets/{id}/{file}` | A file of a song's original sheet from `sheets/<id>/`: `lines.json` or an image (`[A-Za-z0-9_-]{1,60}` + `.png` `.jpg` `.jpeg` `.webp`); 404 otherwise. |
+| `PUT /api/sheets/{id}/{file}` | Saves an image there (body: the image bytes, ≤ 10 MB; 400 for a bad id or name, `lines.json` included; 413 over 10 MB). The editor's Add sheet image uses it. |
 
 Docs in use:
 
@@ -72,6 +74,21 @@ Optional: `"youtube": { "id": "<11-char video id>", "startMs": -4000 }`, a YouTu
 Optional per note: `"art"`, how it is played: `open` `half` `foot` `accent` (hi-hat); `ghost` `accent` `rim` `xstick` `flam` (snare); `bell` `accent` (ride); `choke` `accent` (crash); `accent` (kick, toms). Absent = a plain hit. Display only: hits are judged on pad and time. An articulation the pad can't have is ignored.
 
 Optional: `"edited": true`, set when the song is saved from the editor. The MIDI import never rebuilds an edited song (delete the json to re-import).
+
+### Original sheet (`sheets/<id>/`)
+
+The drum sheet a song was transcribed from, shown above the song in the editor. Written by the drum-sheet skill (or the editor's Add sheet image), read by the editor. Copyrighted: stays in the data folder.
+
+- `page-1.png`, `page-2.png`, …: the sheet pages.
+- `lines.json` (optional): where each staff line is, so the editor shows the line with the bar being edited.
+
+```json
+[{ "page": 1, "x": 0, "y": 412, "w": 1920, "h": 105, "firstBar": 17, "lastBar": 20 }]
+```
+
+Pixels of that page image. Bars are the sheet's own numbers, which are the song's: bar 1 is the first bar after the count-in. Without `lines.json` the editor shows the pages and lets you pan freely.
+
+(`sheets/<id>.json`, the skill's transcription, stays where it is; it is not served.)
 
 ### MIDI import (`songs/<name>.mid`)
 
