@@ -2,8 +2,20 @@
 
 export type Pad = 'kick' | 'snare' | 'hh' | 't1' | 't2' | 't3' | 'crash' | 'ride'
 
+/** How a note is played. Display only: judging looks at pad and time. */
+export type Art = 'open' | 'half' | 'foot' | 'accent' | 'ghost' | 'rim' | 'xstick' | 'flam' | 'bell' | 'choke'
+
+/** Articulations each pad can have; no `art` = a plain hit. */
+export const ARTS: Record<Pad, Art[]> = {
+  hh: ['open', 'half', 'foot', 'accent'],
+  snare: ['ghost', 'accent', 'rim', 'xstick', 'flam'],
+  ride: ['bell', 'accent'],
+  crash: ['choke', 'accent'],
+  kick: ['accent'], t1: ['accent'], t2: ['accent'], t3: ['accent'],
+}
+
 /** One note: `time` in ms from song start. */
-export type Note = { time: number; pad: Pad }
+export type Note = { time: number; pad: Pad; art?: Art }
 
 export type Chart = {
   id: string
@@ -14,6 +26,7 @@ export type Chart = {
   audio?: string // file name in the Mac's songs folder, served at /api/songs/audio/<file>
   audioStartMs?: number // chart ms where the audio file's start plays
   youtube?: { id: string; startMs: number } // a YouTube video as the music (used when there is no `audio`); startMs: chart ms where video 0:00 plays
+  edited?: boolean // saved from the editor: the .mid import leaves it alone
 }
 
 /** Lanes left to right, as on the kit. Kick has no lane: it is a bar across all of them. */
@@ -25,6 +38,11 @@ export const PAD_NAME: Record<Pad, string> = {
 
 export const PAD_COLOR: Record<Pad, string> = {
   kick: '#F5A623', snare: '#EF5A5A', hh: '#F2D649', t1: '#4F8BF5', t2: '#2EC4B6', t3: '#9B6BF2', crash: '#E7E9EE', ride: '#F28C38',
+}
+
+/** How the highway and tabs hint an articulation: accents bigger, ghosts smaller and dimmer, open hi-hat hollow. */
+export function noteLook(art?: Art) {
+  return { scale: art === 'accent' ? 1.3 : art === 'ghost' ? 0.7 : 1, alpha: art === 'ghost' ? 0.55 : 1, hollow: art === 'open' }
 }
 
 // shortcut: TD-1 default note map, hard-coded; move to backend storage when pad mapping is built (CLAUDE.md).
@@ -147,9 +165,12 @@ export function parseChart(x: unknown): Chart | undefined {
   if (!ok) return undefined
   return {
     id: c.id!, title: c.title!, genre: c.genre || 'Other', bpm: c.bpm!,
-    notes: c.notes!.map((n) => ({ time: n.time, pad: n.pad })).sort((a, b) => a.time - b.time),
+    notes: c.notes!
+      .map((n) => ({ time: n.time, pad: n.pad, ...(ARTS[n.pad].includes(n.art as Art) ? { art: n.art } : {}) }))
+      .sort((a, b) => a.time - b.time),
     ...(typeof c.audio === 'string' ? { audio: c.audio, audioStartMs: c.audioStartMs ?? 0 } : {}),
     ...(c.youtube ? { youtube: { id: c.youtube.id, startMs: c.youtube.startMs ?? 0 } } : {}),
+    ...(c.edited === true ? { edited: true } : {}),
   }
 }
 

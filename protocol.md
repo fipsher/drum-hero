@@ -68,6 +68,10 @@ Optional: `"audio": "My Song.m4a"` (a file in `songs/`) and `"audioStartMs": 200
 
 Optional: `"youtube": { "id": "<11-char video id>", "startMs": -4000 }`, a YouTube video as the music when there is no `audio`. `startMs` is the chart ms where the video's 0:00 plays (negative: the video starts before the chart, e.g. to skip an intro). The UI embeds it with the official IFrame Player API in a visible 200×200 player (YouTube's minimum; ads are not blocked), starts it from the Start tap (iOS), and steers it to the song clock: pause with the song, seek when it is off by more than 150 ms, `setPlaybackRate` for the tempo (YouTube keeps the pitch). If YouTube can't play a tempo, the video waits until the tempo is one it can. The `song-offsets` nudge applies to it too.
 
+Optional per note: `"art"`, how it is played: `open` `half` `foot` `accent` (hi-hat); `ghost` `accent` `rim` `xstick` `flam` (snare); `bell` `accent` (ride); `choke` `accent` (crash); `accent` (kick, toms). Absent = a plain hit. Display only: hits are judged on pad and time. An articulation the pad can't have is ignored.
+
+Optional: `"edited": true`, set when the song is saved from the editor. The MIDI import never rebuilds an edited song (delete the json to re-import).
+
 ### MIDI import (`songs/<name>.mid`)
 
 Drop `<name>.mid` (and `<name>.mp3|m4a|wav|aac`, same name) into `songs/`, then refresh the page. The Mac app writes `<name>.json`:
