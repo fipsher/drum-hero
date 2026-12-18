@@ -14,7 +14,7 @@ const PING_MS = 2000
 let connected = false
 const sync = new ClockSync()
 const statusListeners = new Set<(connected: boolean) => void>()
-const hitListeners = new Set<(pad: Pad, at: number) => void>()
+const hitListeners = new Set<(pad: Pad, at: number, note: number, velocity: number) => void>()
 
 export const isKitConnected = () => connected
 /** Wi-Fi round trip to the Mac and its jitter (ms), once measured. */
@@ -26,7 +26,7 @@ export function onKitStatus(fn: (connected: boolean) => void) {
 }
 
 /** `at` = performance.now() time of the hit: the Mac's stamp mapped to this clock, else arrival time. */
-export function onKitHit(fn: (pad: Pad, at: number) => void) {
+export function onKitHit(fn: (pad: Pad, at: number, note: number, velocity: number) => void) {
   hitListeners.add(fn)
   return () => void hitListeners.delete(fn)
 }
@@ -66,7 +66,7 @@ export function connectKit() {
       // The Mac maps notes (storage, editable); older Mac builds don't send `pad`.
       const pad = msg.pad === undefined ? NOTE_TO_PAD[msg.note] : msg.pad
       const at = sync.toPhone(msg.t, arrivedAt)
-      if (pad) hitListeners.forEach((fn) => fn(pad, at))
+      if (pad) hitListeners.forEach((fn) => fn(pad, at, msg.note, msg.velocity))
     }
   }
   ws.onclose = () => {

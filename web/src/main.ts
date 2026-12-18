@@ -6,7 +6,8 @@ import { getJson } from './api'
 import { loadFlags } from './flags'
 import { LIBRARY, addSongs, findChart } from './chart'
 import { ROCK_SONGS } from './rock'
-import { connectKit } from './kit'
+import { connectKit, onKitHit } from './kit'
+import { playHit, unlockDrums } from './drums'
 import { playScreen } from './screens/play'
 import { calibrateScreen } from './screens/calibrate'
 import { editorScreen } from './screens/editor'
@@ -37,5 +38,9 @@ function route() {
 LIBRARY.push(...ROCK_SONGS.map(([c]) => c))
 addEventListener('hashchange', route)
 connectKit()
+// Drum sounds for every kit hit, on every screen. iOS only allows sound after a tap or key.
+onKitHit((pad, _at, note, velocity) => playHit(pad, note, velocity))
+addEventListener('pointerdown', unlockDrums, { capture: true })
+addEventListener('keydown', unlockDrums, { capture: true })
 // Connected mode: the Mac's songs and progress first (2 s at most). Standalone: nothing to wait for.
 void Promise.all([getJson<unknown[]>('songs').then((s) => Array.isArray(s) && addSongs(s)), syncProgress(), loadSongOffsets(), loadFlags()]).finally(route)

@@ -252,6 +252,12 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
 .calib-values small { font-size: 12px; color: var(--muted); }
 .calib-values b { font-size: 24px; font-variant-numeric: tabular-nums; }
 .calib-hint { font-size: 13px; color: #f2c77a; }
+.sound-card .switch { min-height: 36px; padding: 0 14px; }
+.sound-volume { display: flex; align-items: center; gap: 12px; }
+.sound-volume small { font-size: 12px; color: var(--muted); }
+.sound-volume input { flex: 1; accent-color: var(--accent); }
+.sound-hint { font-size: 13px; color: var(--muted); }
+.sound-presets { display: flex; flex-wrap: wrap; gap: 8px; }
 .setup section { display: flex; flex-direction: column; gap: 8px; }
 .pads-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .pad-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

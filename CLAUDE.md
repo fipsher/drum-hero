@@ -117,6 +117,10 @@ Goal: one Mac app. Starting it starts the backend; quitting it stops the backend
 - A VPN client (e.g. FortiClient) can block the phone's incoming connection even with the macOS firewall off; then use Open in browser on the Mac.
 - Optional later: "Open at login" toggle. Not in v1.
 
+## Drum sounds
+
+- Every kit hit plays a synthesized drum from the screen device (`web/src/drums.ts`): its own AudioContext, because the song's context is suspended on pause. Presets, on/off and volume are per device, in Setup. Spec: docs/superpowers/specs/2026-12-18-drum-sounds-design.md.
+
 ## Songs
 
 - Chart format: JSON (`bpm`, `notes: [{time, pad}]`, optional `audio` + `audioStartMs`); spec in `protocol.md`.

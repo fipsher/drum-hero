@@ -5,6 +5,7 @@ import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
 import { tabBar } from '../nav'
 import { getJson } from '../api'
+import { currentPreset, PRESETS, previewPreset, setPreset, setSoundOn, setSoundVolume, soundOn, soundVolume, unlockDrums } from '../drums'
 import { latencyText, offsetMs, signed, visualMs } from '../stage'
 
 const PADS: Pad[] = ['kick', 'snare', 'hh', 't1', 't2', 't3', 'crash', 'ride']
@@ -27,6 +28,13 @@ export function setupScreen(root: HTMLElement) {
           </span>
           ${calibrated ? '' : '<span class="calib-hint">Not calibrated yet: hits may be judged early or late. Takes about a minute.</span>'}
         </a>
+        <div class="card sound-card">
+          <span class="card-head"><span class="label">Drum sounds · this device</span>
+            <button class="btn switch" id="sound-on" aria-pressed="${soundOn()}">${soundOn() ? 'On' : 'Off'}</button></span>
+          <label class="sound-volume"><small>Volume</small><input type="range" id="sound-volume" min="0" max="1" step="0.05" value="${soundVolume()}"></label>
+          <div class="sound-presets">${PRESETS.map((p) => `<button class="pill" data-preset="${p.id}" aria-pressed="${p.id === currentPreset().id}">${p.name}</button>`).join('')}</div>
+          <span class="sound-hint">Every pad you hit plays from this device. Tap a kit to hear it. Wired headphones or speakers: Bluetooth adds a long delay.</span>
+        </div>
         <section>
           <h2 class="label">Pads</h2>
           <p class="pads-note" id="pads-note"></p>
@@ -48,6 +56,21 @@ export function setupScreen(root: HTMLElement) {
       (p) => `<li><span style="color:${PAD_COLOR[p]}">${padIcon(p, 30)}</span><b>${PAD_NAME[p]}</b><small>MIDI ${notesOf(map, p)}</small></li>`,
     ).join('')
   }
+  const onBtn = root.querySelector<HTMLButtonElement>('#sound-on')!
+  onBtn.addEventListener('click', () => {
+    setSoundOn(!soundOn())
+    onBtn.setAttribute('aria-pressed', String(soundOn()))
+    onBtn.textContent = soundOn() ? 'On' : 'Off'
+  })
+  root.querySelector<HTMLInputElement>('#sound-volume')!.addEventListener('input', (e) => setSoundVolume(Number((e.target as HTMLInputElement).value)))
+  root.querySelector('.sound-presets')!.addEventListener('click', (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-preset]')?.dataset.preset
+    if (!id) return
+    setPreset(id)
+    root.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.preset === id)))
+    unlockDrums()
+    previewPreset()
+  })
   showPads(NOTE_TO_PAD, false)
   void getJson<Record<string, string>>('docs/padmap').then((map) => map && root.contains(kit) && showPads(map, true))
   const refresh = setInterval(() => showKit(isKitConnected()), 2000) // the round trip keeps changing
