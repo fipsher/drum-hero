@@ -122,6 +122,7 @@ Goal: one Mac app. Starting it starts the backend; quitting it stops the backend
 - Chart format: JSON (`bpm`, `notes: [{time, pad}]`, optional `audio` + `audioStartMs`); spec in `protocol.md`.
 - Bundled songs (standalone too) are original practice songs written for this app, rated 1–5 stars from the chart (`web/src/difficulty.ts`).
 - Real songs: my own MIDI drum files and audio I own, dropped into the storage `songs/` folder; the Mac app converts the .mid. They stay on the Mac: no copyrighted audio or charts in the repo or on GitHub Pages.
+- Fix a song in the editor (Sheet view, iPad/laptop): Songs → Edit, or Edit here in Play's pause sheet; the phone flags bars. Spec: docs/superpowers/specs/2026-12-18-song-editor-design.md.
 
 ## Conventions
 
