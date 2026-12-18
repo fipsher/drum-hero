@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { build, type Chart } from './chart'
-import { History, addNote, changedBars, movePad, noteAt, padAtLine, removeNote, setArt, slotAt, type BarBox } from './edit'
+import { History, addNote, changedBars, movePad, noteAt, padAtLine, recordBar, removeNote, setArt, slotAt, type BarBox } from './edit'
 
 // 120 BPM: beat 500 ms, bar 2000 ms; bar 1 starts at 2000 (one lead-in bar).
 const chart = (): Chart => build('t', 'T', 'x', 120, [{ kick: 'x...', snare: '..x.' }, {}])
@@ -97,5 +97,50 @@ describe('no-op edits', () => {
     const h = new History(c)
     h.push(c)
     expect([h.edits, h.dirty]).toEqual([0, false])
+  })
+})
+
+describe('recordBar', () => {
+  // 120 bpm: beat 500 ms, a 16th 125 ms; bar 2000–4000
+  const c: Chart = {
+    id: 'r', title: 'R', genre: 'x', bpm: 120,
+    notes: [
+      { time: 1875, pad: 'hh' },
+      { time: 2000, pad: 'kick' },
+      { time: 2500, pad: 'snare', art: 'ghost' },
+      { time: 4000, pad: 'crash' },
+    ],
+  }
+
+  it('replaces the bar with the hits snapped to the grid, leaving other bars alone', () => {
+    const out = recordBar(c, 2000, 4000, [{ time: 2010, pad: 'kick' }, { time: 2990, pad: 'snare' }, { time: 3240, pad: 'hh' }], 125)
+    expect(out.notes).toEqual([
+      { time: 1875, pad: 'hh' },
+      { time: 2000, pad: 'kick' },
+      { time: 3000, pad: 'snare' },
+      { time: 3250, pad: 'hh' },
+      { time: 4000, pad: 'crash' },
+    ])
+  })
+
+  it('counts a hit just before the bar as its first slot and drops one that snaps to the next bar', () => {
+    const out = recordBar(c, 2000, 4000, [{ time: 1950, pad: 'kick' }, { time: 3960, pad: 'snare' }, { time: 1500, pad: 't1' }], 125)
+    expect(out.notes.filter((n) => n.time >= 2000 && n.time < 4000)).toEqual([{ time: 2000, pad: 'kick' }])
+    expect(out.notes).toContainEqual({ time: 1875, pad: 'hh' })
+    expect(out.notes).not.toContainEqual({ time: 4000, pad: 'snare' })
+  })
+
+  it('merges two hits on one slot and pad', () => {
+    const out = recordBar(c, 2000, 4000, [{ time: 2490, pad: 'snare' }, { time: 2520, pad: 'snare' }], 125)
+    expect(out.notes.filter((n) => n.pad === 'snare')).toEqual([{ time: 2500, pad: 'snare' }])
+  })
+
+  it('snaps to triplets', () => {
+    const out = recordBar(c, 2000, 4000, [{ time: 2170, pad: 'hh' }], 500 / 3)
+    expect(out.notes).toContainEqual({ time: 2167, pad: 'hh' })
+  })
+
+  it('empties the bar when nothing was played', () => {
+    expect(recordBar(c, 2000, 4000, [], 125).notes).toEqual([{ time: 1875, pad: 'hh' }, { time: 4000, pad: 'crash' }])
   })
 })

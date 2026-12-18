@@ -136,3 +136,20 @@ export class History {
     this.saved = this.now
   }
 }
+
+export type Hit = { time: number; pad: Pad }
+
+/** Replaces the notes in [start, end) with `hits` snapped to the grid (`step` ms per slot). A hit that snaps before
+ *  the bar's first slot or onto `end` (the next bar) is dropped. Articulations are not recorded. */
+export function recordBar(c: Chart, start: number, end: number, hits: Hit[], step: number): Chart {
+  const recorded = new Map<string, Note>()
+  for (const h of hits) {
+    const k = Math.round((h.time - start) / step)
+    const exact = start + k * step
+    if (k < 0 || exact >= end - 0.5) continue
+    const time = Math.round(exact)
+    recorded.set(`${time}|${h.pad}`, { time, pad: h.pad })
+  }
+  const kept = c.notes.filter((n) => n.time < start || n.time >= end)
+  return { ...c, notes: [...kept, ...recorded.values()].sort((a, b) => a.time - b.time) }
+}
