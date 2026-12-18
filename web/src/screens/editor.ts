@@ -101,13 +101,13 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   }
 
   /** Record bar: the pass being played, the last full one, passes done. */
-  let rec: { pass: Hit[]; full?: Hit[]; passes: number } | undefined
+  let rec: { bar: number; grid: Grid; pass: Hit[]; full?: Hit[]; passes: number } | undefined
   let mac = false
   const PASSES = 4
 
   function record() {
     if (clock.running) stop()
-    rec = { pass: [], passes: 0 }
+    rec = { bar: current, grid, pass: [], passes: 0 }
     play(current, true)
     showTools()
   }
@@ -124,10 +124,10 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   }
 
   function finishRecord() {
-    const take = rec?.full
+    const r = rec
     rec = undefined
     stop()
-    if (take) apply(recordBar(hist.now, barStart(hist.now, current), barStart(hist.now, current + 1), take, beat / grid))
+    if (r?.full) apply(recordBar(hist.now, barStart(hist.now, r.bar), barStart(hist.now, r.bar + 1), r.full, beat / r.grid))
   }
 
   const unbindPads = bindPads(screen, {
@@ -259,7 +259,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   })
   sheetArea.addEventListener('pointerleave', () => sheet?.showHover())
   sheetArea.addEventListener('click', (e) => {
-    if (!sheet) return
+    if (!sheet || rec) return
     const hit = sheet.keyAt(e.target as Element)
     const s = hit ? undefined : sheet.slotAtClient(e.clientX, e.clientY, grid)
     let n: { time: number; pad: Pad } | undefined
@@ -287,7 +287,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
   screen.addEventListener('click', (e) => {
     const el = e.target as HTMLElement
     const g = el.closest<HTMLElement>('[data-grid]')?.dataset.grid
-    if (g) return (grid = Number(g) as Grid), showStatus()
+    if (g) return rec ? undefined : (grid = Number(g) as Grid), showStatus()
     const n = selectedNote()
     const to = el.closest<HTMLElement>('[data-pad-to]')?.dataset.padTo as Pad | undefined
     if (to && n) return (selected = { time: n.time, pad: to }), apply(movePad(hist.now, n.time, n.pad, to))
@@ -298,6 +298,7 @@ export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
     if (rec && (act === 'play' || act === 'loop')) return finishRecord()
     if (act === 'play') return clock.running && !loop ? stop() : play(current, false)
     if (act === 'loop') return clock.running && loop ? stop() : play(current, true)
+    if (rec && (act === 'prev' || act === 'next' || act === 'flag-next' || act === 'unflag')) return
     if (act === 'prev') return goTo(current - 1)
     if (act === 'next') return goTo(current + 1)
     if (act === 'flag-next') {
