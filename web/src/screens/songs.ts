@@ -2,8 +2,8 @@
 
 import { loadTrack, unlockAudio } from '../audio'
 import { hasBackend, saveJson } from '../api'
-import { DEMO_SONGS, GROOVES, LIBRARY, PAD_COLOR, PAD_NAME, chartLength, readSongFile, type Chart, type Pad } from '../chart'
-import { ROCK_SONGS } from '../rock'
+import { LIBRARY, PAD_COLOR, PAD_NAME, chartLength, readSongFile, type Chart, type Pad } from '../chart'
+import { canEdit, isBuiltIn } from '../editable'
 import { padIcon } from '../icons'
 import { isKitConnected, onKitStatus } from '../kit'
 import { stars, starText } from '../difficulty'
@@ -14,7 +14,6 @@ const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round(ms /
 const padsOf = (c: Chart) => [...new Set(c.notes.map((n) => n.pad))] as Pad[]
 
 const songs = LIBRARY
-const BUILT_IN = new Set([...DEMO_SONGS, ...GROOVES, ...ROCK_SONGS.map(([c]) => c)].map((c) => c.id))
 const MAX_FILE = 4 << 20 // the Mac refuses bigger songs too
 
 export function songsScreen(root: HTMLElement) {
@@ -79,6 +78,7 @@ export function songsScreen(root: HTMLElement) {
             .join('')}</div>
           <a class="btn btn-primary" href="#/play/${encodeURIComponent(s.id)}" data-play>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>Play</a>
+          ${canEdit(s) ? `<a class="btn" href="#/edit/${encodeURIComponent(s.id)}/1">Edit</a>` : ''}
         </div>`
       : ''
     return `<li class="song${isOpen ? ' open' : ''}">
@@ -96,7 +96,7 @@ export function songsScreen(root: HTMLElement) {
     fileInput.value = '' // picking the same file again must fire change again
     if (!file) return
     if (file.size > MAX_FILE) return alert('This file is too big for a song (over 4 MB).')
-    const chart = readSongFile(await file.text(), (id) => BUILT_IN.has(id))
+    const chart = readSongFile(await file.text(), isBuiltIn)
     if (typeof chart === 'string') return alert(chart)
     const i = songs.findIndex((s) => s.id === chart.id)
     if (i >= 0 && !confirm(`Replace "${songs[i].title}" with the song in this file?`)) return

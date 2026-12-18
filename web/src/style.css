@@ -373,3 +373,20 @@ kbd { display: none; font: 600 10px system-ui, sans-serif; color: var(--muted); 
   color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .segmented button[aria-pressed='true'] { background: var(--bg); color: var(--text); }
+
+/* Song editor (iPad / laptop) */
+.screen.editor { max-width: none; position: relative; gap: 10px; }
+.editor-head { display: flex; align-items: center; gap: 8px; }
+.editor-head .play-title { flex: 1; min-width: 0; }
+.editor-head .btn { min-height: 44px; }
+.editor .highway { position: relative; flex: 1; min-height: 0; border-radius: 10px; }
+.editor .sheet-page { cursor: crosshair; }
+.editor-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: none; }
+.editor-hint { margin-left: auto; font-size: 13px; color: var(--muted); }
+.editor-pop {
+  position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 8px; max-width: 520px;
+  border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-2);
+}
+.pop-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.pop-row button { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--surface-2); font-size: 13px; cursor: pointer; }
+.pop-row button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }

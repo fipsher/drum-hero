@@ -1,5 +1,5 @@
 // Hash routes work both behind the Mac's Kestrel and under a GitHub Pages subpath:
-// #/songs, #/grooves, #/setup, #/calibrate, #/play/<id>, #/practice/<id>/<bar>, #/results
+// #/songs, #/grooves, #/setup, #/calibrate, #/play/<id>, #/practice/<id>/<bar>, #/edit/<id>/<bar>, #/results
 
 import './style.css'
 import { getJson } from './api'
@@ -8,6 +8,7 @@ import { ROCK_SONGS } from './rock'
 import { connectKit } from './kit'
 import { playScreen } from './screens/play'
 import { calibrateScreen } from './screens/calibrate'
+import { editorScreen } from './screens/editor'
 import { groovesScreen } from './screens/grooves'
 import { practiceScreen } from './screens/practice'
 import { resultsScreen } from './screens/results'
@@ -24,6 +25,7 @@ function route() {
   const chart = findChart(decodeURIComponent(id ?? ''))
   if (screen === 'play' && chart) leave = playScreen(app, chart)
   else if (screen === 'practice' && chart) leave = practiceScreen(app, chart, Number(bar) || 1)
+  else if (screen === 'edit' && chart) leave = editorScreen(app, chart, Number(bar) || 1)
   else if (screen === 'results') leave = resultsScreen(app)
   else if (screen === 'grooves') leave = groovesScreen(app)
   else if (screen === 'setup') leave = setupScreen(app)

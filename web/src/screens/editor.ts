@@ -1,0 +1,198 @@
+// Song editor (iPad / laptop): the Sheet view made editable. Click the staff to add a note, click a note for its pad and
+// articulation, double-click (double-tap) a note to remove it. Saves to the Mac; the old file is kept as .json.bak.
+
+import { saveJson } from '../api'
+import { ARTS, LIBRARY, PAD_NAME, barAt, beatMs, type Art, type Chart, type Pad } from '../chart'
+import { History, addNote, movePad, noteAt, removeNote, setArt, type Grid } from '../edit'
+import { canEdit } from '../editable'
+import type { SheetView } from '../sheet'
+
+const PADS = Object.keys(PAD_NAME) as Pad[]
+const ART_NAME: Record<Art, string> = {
+  open: 'Open', half: 'Half-open', foot: 'Foot', accent: 'Accent', ghost: 'Ghost', rim: 'Rim', xstick: 'Cross-stick', flam: 'Flam', bell: 'Bell', choke: 'Choke',
+}
+/** Letter keys for a selected note (Shift + letter: paint it onto every note clicked next). N = plain. */
+const ART_KEY: Record<string, Art | null> = {
+  n: null, o: 'open', h: 'half', p: 'foot', a: 'accent', g: 'ghost', r: 'rim', x: 'xstick', f: 'flam', b: 'bell', k: 'choke',
+}
+const GRIDS: [Grid, string][] = [[2, '1/8'], [4, '1/16'], [3, 'Triplet']]
+const DOUBLE_TAP_MS = 350
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const icon = (path: string) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${path}</svg>`
+
+export function editorScreen(root: HTMLElement, chart: Chart, bar: number) {
+  if (!canEdit(chart)) {
+    root.innerHTML = `<div class="screen"><p class="empty">Songs are edited on an iPad or the Mac, opened from the Mac. Songs built into the app can't be edited.</p>
+      <a class="btn" href="#/songs">Back to songs</a></div>`
+    return () => {}
+  }
+  root.innerHTML = `
+    <div class="screen editor sheet-mode">
+      <header class="editor-head">
+        <a class="icon-btn" href="#/songs" data-act="back" aria-label="Back to songs">${icon('<path d="M15 6l-6 6 6 6"/>')}</a>
+        <div class="play-title"><b>${esc(chart.title)}</b><span id="status"></span></div>
+        <button class="icon-btn" data-act="undo" aria-label="Undo" title="Undo (⌘Z)">${icon('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
+        <button class="icon-btn" data-act="redo" aria-label="Redo" title="Redo (⇧⌘Z)">${icon('<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
+        <button class="btn btn-primary" data-act="save">Save</button>
+      </header>
+      <div class="highway"></div>
+      <div class="editor-tools">
+        <div class="segmented" role="group" aria-label="Grid">${GRIDS.map(([g, name]) => `<button data-grid="${g}">${name}</button>`).join('')}</div>
+        <span class="editor-hint">Click to add · double-click to remove · click a note for pad and articulation</span>
+      </div>
+      <div class="editor-pop" role="dialog" aria-label="Note" hidden></div>
+    </div>`
+
+  const screen = root.querySelector<HTMLElement>('.editor')!
+  const $ = <T extends HTMLElement>(sel: string) => screen.querySelector<T>(sel)!
+  const pop = $('.editor-pop')
+  const hist = new History(chart)
+  const beat = beatMs(chart.bpm)
+  let grid: Grid = 4
+  let sheet: SheetView | undefined
+  let selected: { time: number; pad: Pad } | undefined
+  let brush: Art | null | undefined // undefined: off; null: paint "plain"
+  let lastTap = { key: '', at: 0 }
+  let current = bar // the bar being worked on (Tasks 9–10)
+  let gone = false
+
+  const keyOf = (n: { time: number; pad: Pad }) => `${n.time}|${n.pad}`
+  const selectedNote = () => selected && hist.now.notes.find((n) => n.time === selected!.time && n.pad === selected!.pad)
+
+  void import('../sheet').then(async (m) => {
+    await m.sheetReady()
+    if (gone) return
+    sheet = new m.SheetView($('.highway'), hist.now, { edit: true })
+    sheet.refresh()
+    sheet.scrollToBar(bar)
+  })
+
+  function apply(c: Chart) {
+    hist.push(c)
+    redraw()
+  }
+
+  function redraw() {
+    sheet?.setChart(hist.now)
+    if (!selectedNote()) selected = undefined
+    sheet?.select(selected && keyOf(selected))
+    showPop()
+    showStatus()
+  }
+
+  function select(n?: { time: number; pad: Pad }) {
+    selected = n && { time: n.time, pad: n.pad }
+    if (n) current = barAt(hist.now, n.time)
+    sheet?.select(selected && keyOf(selected))
+    showPop()
+    showStatus()
+  }
+
+  function showStatus() {
+    const edits = hist.dirty ? `${hist.edits} change${hist.edits === 1 ? '' : 's'}` : hist.edits ? 'Saved' : 'No changes'
+    const paint = brush === undefined ? '' : ` · Painting ${brush ? ART_NAME[brush].toLowerCase() : 'plain'} (Esc stops)`
+    $('#status').textContent = `Bar ${current} · ${edits}${paint}`
+    screen.querySelectorAll<HTMLElement>('[data-grid]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.grid) === grid)))
+  }
+
+  function showPop() {
+    const n = selectedNote()
+    const r = n && sheet?.headRect(keyOf(n))
+    pop.hidden = !r
+    if (!n || !r) return
+    pop.innerHTML = `
+      <div class="pop-row" role="group" aria-label="Pad">${PADS.map((p) => `<button data-pad-to="${p}" aria-pressed="${p === n.pad}">${PAD_NAME[p]}</button>`).join('')}</div>
+      <div class="pop-row" role="group" aria-label="Articulation">
+        <button data-art="" aria-pressed="${!n.art}">Plain</button>${ARTS[n.pad].map((a) => `<button data-art="${a}" aria-pressed="${n.art === a}">${ART_NAME[a]}</button>`).join('')}</div>
+      <button class="btn btn-quiet" data-act="delete">Delete note</button>`
+    const box = screen.getBoundingClientRect()
+    pop.style.left = `${Math.max(8, Math.min(r.left - box.left - 20, box.width - pop.offsetWidth - 8))}px`
+    pop.style.top = `${r.bottom - box.top + 10}px`
+  }
+
+  async function save() {
+    const before = LIBRARY.find((c) => c.id === chart.id) ?? chart
+    const after: Chart = { ...hist.now, edited: true }
+    if (!(await saveJson(`songs/${encodeURIComponent(after.id)}`, after)))
+      return alert("The Mac couldn't save the song. Check that the Mac app is running, then save again.")
+    const i = LIBRARY.findIndex((c) => c.id === after.id)
+    if (i >= 0) LIBRARY[i] = after
+    hist.markSaved()
+    onSaved(before, after)
+    showStatus()
+  }
+
+  /** Task 10 clears flags here. */
+  function onSaved(_before: Chart, _after: Chart) {}
+
+  const sheetArea = $('.highway')
+  sheetArea.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && sheet) sheet.showHover(sheet.keyAt(e.target as Element) ? undefined : sheet.slotAtClient(e.clientX, e.clientY, grid))
+  })
+  sheetArea.addEventListener('pointerleave', () => sheet?.showHover())
+  sheetArea.addEventListener('click', (e) => {
+    if (!sheet) return
+    const key = sheet.keyAt(e.target as Element)
+    if (key) {
+      const [t, p] = key.split('|')
+      const n = { time: Number(t), pad: p as Pad }
+      if (lastTap.key === key && e.timeStamp - lastTap.at < DOUBLE_TAP_MS) {
+        lastTap = { key: '', at: 0 }
+        selected = undefined
+        return apply(removeNote(hist.now, n.time, n.pad))
+      }
+      lastTap = { key, at: e.timeStamp }
+      if (brush !== undefined) return apply(setArt(hist.now, n.time, n.pad, brush ?? undefined))
+      return select(n)
+    }
+    const s = sheet.slotAtClient(e.clientX, e.clientY, grid)
+    if (!s) return select(undefined)
+    const near = noteAt(hist.now, s.time, s.pad, beat / grid / 2)
+    if (near) return select(near)
+    current = barAt(hist.now, s.time)
+    selected = undefined
+    apply(addNote(hist.now, s.time, s.pad, brush ?? undefined))
+  })
+
+  screen.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement
+    const g = el.closest<HTMLElement>('[data-grid]')?.dataset.grid
+    if (g) return (grid = Number(g) as Grid), showStatus()
+    const n = selectedNote()
+    const to = el.closest<HTMLElement>('[data-pad-to]')?.dataset.padTo as Pad | undefined
+    if (to && n) return (selected = { time: n.time, pad: to }), apply(movePad(hist.now, n.time, n.pad, to))
+    const art = el.closest<HTMLElement>('[data-art]')?.dataset.art
+    if (art !== undefined && n) return apply(setArt(hist.now, n.time, n.pad, (art || undefined) as Art | undefined))
+    const act = el.closest<HTMLElement>('[data-act]')?.dataset.act
+    if (act === 'delete' && n) (selected = undefined), apply(removeNote(hist.now, n.time, n.pad))
+    else if (act === 'undo') hist.undo() && redraw()
+    else if (act === 'redo') hist.redo() && redraw()
+    else if (act === 'save') void save()
+    else if (act === 'back' && hist.dirty && !confirm('Discard changes?')) e.preventDefault()
+  })
+
+  const onKey = (e: KeyboardEvent) => {
+    const cmd = e.metaKey || e.ctrlKey
+    const k = e.key.toLowerCase()
+    if (cmd && k === 'z') return e.preventDefault(), (e.shiftKey ? hist.redo() : hist.undo()) && redraw()
+    if (cmd && k === 's') return e.preventDefault(), void save()
+    if (cmd || e.altKey) return
+    if (e.key === 'Escape') return (brush = undefined), select(undefined)
+    const n = selectedNote()
+    if (n && (e.key === 'Delete' || e.key === 'Backspace')) return e.preventDefault(), (selected = undefined), apply(removeNote(hist.now, n.time, n.pad))
+    if (!(k in ART_KEY)) return
+    if (e.shiftKey) return (brush = ART_KEY[k]), showStatus()
+    if (n) apply(setArt(hist.now, n.time, n.pad, ART_KEY[k] ?? undefined))
+  }
+  addEventListener('keydown', onKey)
+  const onResize = () => (sheet?.refresh(), showPop())
+  addEventListener('resize', onResize)
+
+  showStatus()
+  return () => {
+    gone = true
+    removeEventListener('keydown', onKey)
+    removeEventListener('resize', onResize)
+    sheet?.destroy()
+  }
+}
