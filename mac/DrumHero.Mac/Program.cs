@@ -34,7 +34,10 @@ Task.Run(() => web.StopAsync()).GetAwaiter().GetResult();
 
 static string PhoneUrl(ICollection<string> urls)
 {
-    var port = new Uri(urls.First().Replace("0.0.0.0", "localhost")).Port;
+    // In dev (Aspire) the game is served by Vite, which proxies to us: point the window and the phone there.
+    var port = int.TryParse(Environment.GetEnvironmentVariable("GamePort"), out var p)
+        ? p
+        : new Uri(urls.First().Replace("0.0.0.0", "localhost")).Port;
     var host = Dns.GetHostName();
     if (!host.EndsWith(".local")) host += ".local";
     return $"http://{host}:{port}";
