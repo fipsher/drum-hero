@@ -15,6 +15,16 @@ public class PadMapTests
     public void Rejects_bad_entries(string json) => Assert.Throws<FormatException>(() => PadMap.Parse(json));
 
     [Fact]
+    public void Td1_defaults_include_edge_notes()
+    {
+        // The TD-1KPX hi-hat sends 22 (closed edge) and 26 (open edge) when hit with the stick's shoulder.
+        Assert.Equal("hh", PadMap.Td1[22]);
+        Assert.Equal("hh", PadMap.Td1[26]);
+        Assert.Equal("crash", PadMap.Td1[55]); // crash edge
+        Assert.Equal("ride", PadMap.Td1[59]); // ride edge
+    }
+
+    [Fact]
     public void Td1_defaults_survive_a_round_trip() =>
         Assert.Equal(PadMap.Td1, PadMap.Parse(System.Text.Json.JsonSerializer.Serialize(PadMap.Td1)));
 }

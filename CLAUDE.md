@@ -22,7 +22,7 @@ Roland TD-1KPX --USB MIDI--> Mac app --localhost--> backend --WebSocket (LAN)-->
 
 - Kit: **Roland TD-1KPX**. USB-MIDI class compliant: shows up on macOS with no driver, CoreMIDI sees it.
 - Expected MIDI notes (TD-1 defaults; **verify with a MIDI monitor before hard-coding**, the module lets you remap):
-  kick 36, snare 38, snare rim 40, tom1 48, tom2 45, tom3 43, hi-hat closed 42 / open 46 / pedal 44, crash 49, ride 51 (bell 53).
+  kick 36, snare 38, snare rim 40, tom1 48, tom2 45, tom3 43, hi-hat closed 42 / open 46 / pedal 44 (edge: closed 22 / open 26, verified on the TD-1KPX), crash 49 (edge 55), ride 51 (edge 59, bell 53).
 - Velocity matters (ghost notes vs accents) but v1 only judges timing and pad.
 - Hi-hat openness also comes as CC 4; ignore until needed.
 

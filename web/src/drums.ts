@@ -17,10 +17,10 @@ type Recipe = { tones?: Tone[]; noise?: Noise[]; metal?: Metal }
 /** `voices`: the synth recipes. `samples`: a recorded kit in public/kits/<samples>/<voice>.flac, played instead once loaded. */
 export type Preset = { id: string; name: string; voices: Record<Voice, Recipe>; samples?: string; missing?: Voice[] }
 
-// TD-1 default notes → articulation. Used only when the Mac's pad agrees with the note's default pad.
+// TD-1 default notes → articulation (edges: hi-hat 22 closed / 26 open, crash 55, ride 59). Used only when the Mac's pad agrees with the note's default pad.
 const NOTE_VOICE: Record<number, Voice> = {
   36: 'kick', 38: 'snare', 40: 'rim', 48: 't1', 45: 't2', 43: 't3',
-  42: 'hhClosed', 46: 'hhOpen', 44: 'hhPedal', 49: 'crash', 51: 'ride', 53: 'bell',
+  42: 'hhClosed', 46: 'hhOpen', 44: 'hhPedal', 22: 'hhClosed', 26: 'hhOpen', 49: 'crash', 55: 'crash', 51: 'ride', 59: 'ride', 53: 'bell',
 }
 const PAD_VOICE: Record<Pad, Voice> = { kick: 'kick', snare: 'snare', hh: 'hhClosed', t1: 't1', t2: 't2', t3: 't3', crash: 'crash', ride: 'ride' }
 

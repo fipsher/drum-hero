@@ -48,7 +48,7 @@ export function noteLook(art?: Art) {
 // shortcut: TD-1 default note map, hard-coded; move to backend storage when pad mapping is built (CLAUDE.md).
 export const NOTE_TO_PAD: Record<number, Pad> = {
   36: 'kick', 38: 'snare', 40: 'snare', 48: 't1', 45: 't2', 43: 't3',
-  42: 'hh', 46: 'hh', 44: 'hh', 49: 'crash', 51: 'ride', 53: 'ride',
+  42: 'hh', 46: 'hh', 44: 'hh', 22: 'hh', 26: 'hh', 49: 'crash', 55: 'crash', 51: 'ride', 59: 'ride', 53: 'ride',
 }
 
 /** Bars of lead-in before the first note, filled by the metronome count-in. */

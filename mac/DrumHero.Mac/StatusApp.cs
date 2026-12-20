@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -8,6 +9,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
@@ -68,6 +70,9 @@ sealed class StatusWindow : Window
         // The game page this Mac serves, on localhost: the same build and data the phone gets.
         var gameUrl = new UriBuilder(phoneUrl) { Host = "localhost" }.Uri;
         var web = new NativeWebView { Source = gameUrl };
+        // WebKit treats a page whose window is covered as hidden and throttles it: drum sounds came ~250 ms late.
+        // The game often sits behind other windows (phone as screen, laptop for sound), so it must never count as hidden.
+        web.NavigationCompleted += (_, _) => WebKitOcclusion.Disable(web);
         web.NewWindowRequested += (_, e) =>
         {
             // Links that want a new window (YouTube's own buttons) open in the real browser, not inside the game.
@@ -129,3 +134,21 @@ sealed class StatusWindow : Window
         return new Bitmap(new MemoryStream(new PngByteQRCode(data).GetGraphic(8)));
     }
 }
+
+/// Turns off WebKit's window-occlusion detection for the game's web view (WKWebView SPI, macOS 10.13+), so a covered
+/// window keeps full priority: hits and drum sounds stay on time. Harmless elsewhere: no-op if the selector is missing.
+static class WebKitOcclusion
+{
+    const string Objc = "/usr/lib/libobjc.A.dylib";
+    [DllImport(Objc)] static extern IntPtr sel_registerName(string name);
+    [DllImport(Objc, EntryPoint = "objc_msgSend")] static extern bool SendBool(IntPtr receiver, IntPtr selector, IntPtr arg);
+    [DllImport(Objc, EntryPoint = "objc_msgSend")] static extern void SendSetBool(IntPtr receiver, IntPtr selector, bool value);
+
+    public static void Disable(NativeWebView web)
+    {
+        if (web.TryGetPlatformHandle() is not IAppleWKWebViewPlatformHandle { WKWebView: var wk and not 0 }) return;
+        var set = sel_registerName("_setWindowOcclusionDetectionEnabled:");
+        if (SendBool(wk, sel_registerName("respondsToSelector:"), set)) SendSetBool(wk, set, false);
+    }
+}
+

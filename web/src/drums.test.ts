@@ -9,12 +9,16 @@ describe('voiceFor', () => {
     expect(voiceFor('hh', 46)).toBe('hhOpen')
     expect(voiceFor('hh', 44)).toBe('hhPedal')
     expect(voiceFor('ride', 53)).toBe('bell')
+    expect(voiceFor('hh', 22)).toBe('hhClosed') // TD-1KPX hi-hat edge, closed
+    expect(voiceFor('hh', 26)).toBe('hhOpen') // TD-1KPX hi-hat edge, open
+    expect(voiceFor('crash', 55)).toBe('crash') // crash edge
+    expect(voiceFor('ride', 59)).toBe('ride') // ride edge
     expect(voiceFor('t3', 43)).toBe('t3')
   })
 
   it("falls back to the pad's plain voice when the module is remapped", () => {
     expect(voiceFor('crash', 46)).toBe('crash') // 46 is open hi-hat by default, but the Mac says crash
-    expect(voiceFor('hh', 22)).toBe('hhClosed')
+    expect(voiceFor('hh', 23)).toBe('hhClosed')
     expect(voiceFor('kick', 35)).toBe('kick')
   })
 })
